@@ -34,7 +34,9 @@ public final class MainActivity extends Activity {
     private int viewportPercent=100,minCell=28,cellGap=2;
     private TextView widthStatus;
     private int markSize=30,lineSize=22,upperGap=4,lowerGap=4,shiftX=0,shiftY=0,pad=0,width=40,height=36;
-    private int mode=2,geometry=4,font=0;
+    private int mode=3,geometry=4,font=0;
+    private int lineLength=100,lineThickness=8,lineOffset=0;
+    private final List<View> fixedControls=new ArrayList<>(), legacyControls=new ArrayList<>();
     private boolean fit=true,compare=true,fontPadding=true,single=false,alignBaseline=false;
     private String selected="";
     private TextView status,sample,dimensions,info;
@@ -65,7 +67,7 @@ public final class MainActivity extends Activity {
     }
     private Typeface face(){return font==1?Typeface.create("sans-serif",Typeface.NORMAL):font==2?Typeface.SERIF:Typeface.DEFAULT;}
     private boolean below(int k){return k==2||k==7;}
-    private boolean separate(int k){return mode==2||(mode==1&&below(k));}
+    private boolean separate(int k){return mode>=2||(mode==1&&below(k));}
     private int cellW(){return geometry==4?width:GEOMETRY[geometry][0];}
     private int cellH(){return geometry==4?height:GEOMETRY[geometry][1];}
 
@@ -76,12 +78,17 @@ public final class MainActivity extends Activity {
         upperGap=clamp(p.getInt("upper",4),-8,12);lowerGap=clamp(p.getInt("lower",4),0,12);
         shiftX=clamp(p.getInt("x",0),-8,8);shiftY=clamp(p.getInt("y",0),-8,8);pad=clamp(p.getInt("pad",0),0,8);
         width=clamp(p.getInt("width",40),24,60);height=clamp(p.getInt("height",36),24,64);
-        geometry=clamp(p.getInt("geometry",4),0,4);mode=clamp(p.getInt("mode",2),0,2);font=clamp(p.getInt("font",0),0,2);
+        geometry=clamp(p.getInt("geometry",4),0,4);mode=clamp(p.getInt("mode",3),0,3);font=clamp(p.getInt("font",0),0,2);
         fit=p.getBoolean("fit",true);compare=p.getBoolean("compare",true);fontPadding=p.getBoolean("fp",true);
         single=p.getBoolean("single",false);alignBaseline=p.getBoolean("baseline",false);
         selected=p.getString("selected","");
         autoWidth=p.getBoolean("autoWidth",true);viewportPercent=clamp(p.getInt("viewportPercent",100),50,100);
         minCell=clamp(p.getInt("minCell",28),24,44);cellGap=clamp(p.getInt("cellGap",2),0,6);
+        lineLength=clamp(p.getInt("fixedLineLength",100),0,100);
+        lineThickness=clamp(p.getInt("fixedLineThickness",8),4,20);
+        lineOffset=clamp(p.getInt("fixedLineOffset",0),-6,6);
+        if(!p.contains("fixedLineLength")){mode=3;upperGap=1;lowerGap=2;shiftY=0;}
+        
         build();
     }
     private void save(){
@@ -91,16 +98,17 @@ public final class MainActivity extends Activity {
             .putInt("geometry",geometry).putInt("mode",mode).putInt("font",font).putBoolean("fit",fit)
             .putBoolean("compare",compare).putBoolean("fp",fontPadding).putBoolean("single",single)
             .putBoolean("baseline",alignBaseline).putString("selected",selected)
+            .putInt("fixedLineLength",lineLength).putInt("fixedLineThickness",lineThickness).putInt("fixedLineOffset",lineOffset)
             .putBoolean("autoWidth",autoWidth).putInt("viewportPercent",viewportPercent).putInt("minCell",minCell).putInt("cellGap",cellGap).apply();
     }
     @Override protected void onPause(){save();super.onPause();}
     @Override public void onConfigurationChanged(Configuration cfg){super.onConfigurationChanged(cfg);build();}
 
     private void build(){
-        updating=true;bindings.clear();previewChips.clear();originalChips.clear();strips.clear();widthStatus=null;
+        updating=true;bindings.clear();previewChips.clear();originalChips.clear();strips.clear();fixedControls.clear();legacyControls.clear();widthStatus=null;
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
-        TextView title=label("SubHub Lab 1.5 — مختبر التشكيل",17);root.addView(title);
+        TextView title=label("SubHub Lab 1.6 — مختبر التشكيل",17);root.addView(title);
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1f));
@@ -130,14 +138,17 @@ public final class MainActivity extends Activity {
         slider(controls,"أقل عرض للزر (تلقائي)","dp",24,44,()->minCell,v->minCell=v);
         slider(controls,"المسافة بين الأزرار","dp",0,6,()->cellGap,v->cellGap=v);
         heading(controls,"التحكم في الشكل والحجم",15);
-        modeSpinner=spinner(controls,new String[]{"الأصل: نص واحد","فصل الكسرة وتنوين الكسر فقط","فصل الحركات الثماني عن الشرطة"},mode,v->{mode=v;refresh();});
+        modeSpinner=spinner(controls,new String[]{"الأصل: نص واحد","فصل الكسرة وتنوين الكسر فقط","فصل الحركات الثماني عن التطويل","خط أفقي ثابت — الحركات الثماني"},mode,v->{mode=v;refresh();});
         geometrySpinner=spinner(controls,new String[]{"مربع 40 × 40 dp","أفقي 48 × 36 dp","أفقي 48 × 32 dp","ضيق 28 × 24 dp","مقاس قابل للتعديل"},geometry,v->{geometry=v;refresh();});
         slider(controls,"حجم التشكيل", "sp",16,48,()->markSize,v->markSize=v);
-        slider(controls,"حجم الشرطة (0 = إخفاء)", "sp",0,40,()->lineSize,v->lineSize=v);
+        legacyControls.add(slider(controls,"حجم التطويل القديم (0 = إخفاء)", "sp",0,40,()->lineSize,v->lineSize=v));
+        fixedControls.add(slider(controls,"طول الخط (0 = إخفاء)","%",0,100,()->lineLength,v->lineLength=v));
+        fixedControls.add(slider(controls,"سماكة الخط (10 = 1 dp)","",4,20,()->lineThickness,v->lineThickness=v));
+        fixedControls.add(slider(controls,"موضع الخط (− أعلى / + أسفل)","dp",-6,6,()->lineOffset,v->lineOffset=v));
         slider(controls,"المسافة العلوية (− إنزال الحركة)", "dp",-8,12,()->upperGap,v->upperGap=v);
         slider(controls,"المسافة تحت الشرطة", "dp",0,12,()->lowerGap,v->lowerGap=v);
         slider(controls,"إزاحة الحركة (− يسار / + يمين)","dp",-8,8,()->shiftX,v->shiftX=v);
-        slider(controls,"إزاحة المجموعة (− أعلى / + أسفل)","dp",-8,8,()->shiftY,v->shiftY=v);
+        slider(controls,"إزاحة الحركة عمودياً في وضع الخط (− أعلى / + أسفل)","dp",-8,8,()->shiftY,v->shiftY=v);
         slider(controls,"عرض الزر اليدوي (عند إلغاء التلقائي)","dp",24,60,()->width,v->{width=v;geometry=4;});
         slider(controls,"ارتفاع الزر المتغير","dp",24,64,()->height,v->{height=v;geometry=4;});
         slider(controls,"الحشوة العمودية","dp",0,8,()->pad,v->pad=v);
@@ -151,7 +162,8 @@ public final class MainActivity extends Activity {
         TextView reset=label("استعادة الإعدادات الافتراضية",14);reset.setGravity(Gravity.CENTER);
         reset.setBackground(bg(CHIP,EDGE,6));controls.addView(reset,new LinearLayout.LayoutParams(-1,dp(40)));
         reset.setOnClickListener(v->{markSize=30;lineSize=22;upperGap=lowerGap=4;shiftX=shiftY=pad=0;width=40;height=36;
-            mode=2;geometry=4;font=0;fit=compare=fontPadding=true;single=alignBaseline=false;selected="";
+            mode=3;geometry=4;font=0;fit=compare=fontPadding=true;single=alignBaseline=false;selected="";
+            lineLength=100;lineThickness=8;lineOffset=0;upperGap=1;lowerGap=2;
             autoWidth=true;viewportPercent=100;minCell=28;cellGap=2;build();save();});
         info=label("",11);controls.addView(info);
         updating=false;refresh();
@@ -163,7 +175,7 @@ public final class MainActivity extends Activity {
         final TextView label;final SeekBar seek;final String name,unit;final int min;final IntValue read;
         Binding(TextView l,SeekBar s,String n,String u,int m,IntValue r){label=l;seek=s;name=n;unit=u;min=m;read=r;}
     }
-    private void slider(LinearLayout parent,String name,String unit,int min,int max,IntValue read,IntChange action){
+    private View slider(LinearLayout parent,String name,String unit,int min,int max,IntValue read,IntChange action){
         LinearLayout r=row();parent.addView(r,new LinearLayout.LayoutParams(-1,dp(37)));
         TextView t=label("",12);r.addView(t,new LinearLayout.LayoutParams(0,-1,1.2f));
         SeekBar s=new SeekBar(this);s.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);s.setMax(max-min);s.setProgress(read.get()-min);
@@ -174,6 +186,7 @@ public final class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){save();}
         });
+        return r;
     }
     private Spinner spinner(LinearLayout parent,String[] names,int value,IntChange action){
         Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);
@@ -261,6 +274,7 @@ public final class MainActivity extends Activity {
     private final class MarkChip extends TextView{
         final int kind;final boolean original;
         final Paint lineInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        final Paint ruleInk=new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint markInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
         final Rect lineBounds=new Rect(), markBounds=new Rect(), scratch=new Rect();
         MarkChip(int k,boolean original){
@@ -277,12 +291,65 @@ public final class MainActivity extends Activity {
             setEllipsize(null);setPadding(0,dp(pad),0,dp(pad));
             invalidate();
         }
+        // A thin physical line, not a font glyph. It does not move or scale
+        // when the user adjusts the glyph size, offsets, or automatic fit.
+        private void drawFixedRule(Canvas c,String form){
+            float density=getResources().getDisplayMetrics().density;
+            float left=getPaddingLeft()+dp(2),right=getWidth()-getPaddingRight()-dp(2);
+            float top=getPaddingTop()+dp(1),bottom=getHeight()-getPaddingBottom()-dp(1);
+            if(right<=left||bottom<=top)return;
+            float cx=(left+right)/2f;
+            float anchor=getHeight()/2f+dp(lineOffset);
+            float stroke=lineThickness*density/10f;
+            float half=lineLength>0?stroke/2f:0;
+            float x=dp(shiftX),y=dp(shiftY);
+            // Fit only the font glyphs, using the largest bounds of each group
+            // so all eight buttons use a consistent font scale.
+            float up=0,down=0,maxW=0;
+            for(int k=0;k<8;k++){
+                if(!markInk.hasGlyph(FORMS[k]))continue;
+                markInk.getTextBounds(FORMS[k],0,FORMS[k].length(),scratch);
+                if(scratch.isEmpty())continue;
+                maxW=Math.max(maxW,scratch.width());
+                if(below(k))down=Math.max(down,scratch.height());
+                else up=Math.max(up,scratch.height());
+            }
+            float upperEdge=anchor-half-dp(upperGap)+y;
+            float lowerEdge=anchor+half+dp(lowerGap)+y;
+            float scale=1f;
+            if(fit){
+                // Clamp movement only when necessary to leave room for the glyph.
+                float room=right-left;
+                x=Math.max(-room/2f+1,Math.min(room/2f-1,x));
+                upperEdge=Math.max(top+1,Math.min(bottom,upperEdge));
+                lowerEdge=Math.max(top,Math.min(bottom-1,lowerEdge));
+                if(up>0)scale=Math.min(scale,(upperEdge-top)/up);
+                if(down>0)scale=Math.min(scale,(bottom-lowerEdge)/down);
+                if(maxW>0)scale=Math.min(scale,(room-2*Math.abs(x))/maxW);
+            }
+            c.save();c.clipRect(left,top,right,bottom);
+            if(lineLength>0){
+                ruleInk.setColor(0x809bb2c7);
+                ruleInk.setStrokeWidth(stroke);
+                ruleInk.setStrokeCap(Paint.Cap.ROUND);
+                float length=Math.max(0,(right-left-stroke)*lineLength/100f);
+                if(length>0)c.drawLine(cx-length/2f,anchor,cx+length/2f,anchor,ruleInk);
+            }
+            if(scale>0&&Float.isFinite(scale)){
+                float edge=below(kind)?lowerEdge:upperEdge;
+                c.translate(cx+x,edge);c.scale(scale,scale);
+                float glyphY=below(kind)?-markBounds.top:-markBounds.bottom;
+                c.drawText(form,-markBounds.exactCenterX(),glyphY,markInk);
+            }
+            c.restore();
+        }
         @Override protected void onDraw(Canvas c){
             if(original||!separate(kind)||!canSeparate()){super.onDraw(c);return;}
             markInk.set(getPaint());markInk.setColor(getCurrentTextColor());markInk.setTextAlign(Paint.Align.LEFT);
             lineInk.set(markInk);lineInk.setTextSize(sp(Math.max(1,lineSize)));
             String form=FORMS[kind];markInk.getTextBounds(form,0,form.length(),markBounds);
             if(markBounds.isEmpty()){super.onDraw(c);return;}
+            if(mode==3){drawFixedRule(c,form);return;}
             lineInk.getTextBounds(BASE,0,BASE.length(),lineBounds);
             if(lineSize>0&&lineBounds.isEmpty()){super.onDraw(c);return;}
             float left=getPaddingLeft()+dp(1),right=getWidth()-getPaddingRight()-dp(1);
@@ -335,7 +402,9 @@ public final class MainActivity extends Activity {
         if(geometrySpinner.getSelectedItemPosition()!=geometry)geometrySpinner.setSelection(geometry);
         if(fontSpinner.getSelectedItemPosition()!=font)fontSpinner.setSelection(font);
         baselineBox.setEnabled(mode==1);originalGroup.setVisibility(compare?View.VISIBLE:View.GONE);
-        dimensions.setText("ارتفاع "+cellH()+" dp  •  التشكيل "+markSize+" sp  •  الشرطة "+lineSize+" sp");
+        for(View v:fixedControls)v.setVisibility(mode==3?View.VISIBLE:View.GONE);
+        for(View v:legacyControls)v.setVisibility(mode==1||mode==2?View.VISIBLE:View.GONE);
+        dimensions.setText("ارتفاع "+cellH()+" dp  •  التشكيل "+markSize+" sp  •  "+(mode==3?"خط ثابت":("التطويل "+lineSize+" sp")));
         int missing=0,active=0;
         for(MarkChip chip:previewChips){chip.update();if(separate(chip.kind)){active++;if(!chip.canSeparate())missing++;}}
         for(MarkChip chip:originalChips)chip.update();
@@ -344,7 +413,7 @@ public final class MainActivity extends Activity {
         status.setText(mode==0?"النص الأصلي: حجما الشرطة والحركة مرتبطان.":
             "الأشكال المنفصلة المدعومة: "+(active-missing)+"/"+active+
             (missing>0?" • غير المدعوم يعرض النص الأصلي.":"")+
-            (fit?" • الملاءمة قد تصغّر المجموعة إذا ضاق الزر.":" • عرض بالحجم المختار دون ملاءمة."));
+            (fit?(mode==3?" • الملاءمة للحركة فقط؛ الخط ثابت.":" • الملاءمة قد تصغّر المجموعة إذا ضاق الزر."):" • عرض بالحجم المختار دون ملاءمة."));
         info.setText("Android "+android.os.Build.VERSION.RELEASE+" • "+getResources().getDisplayMetrics().densityDpi+
             " dpi • تكبير الخط "+getResources().getConfiguration().fontScale+" • لا يوجد اتصال أو تعديل لملفات الترجمة.");
         updating=false;
