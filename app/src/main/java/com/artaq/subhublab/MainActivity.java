@@ -69,7 +69,7 @@ public final class MainActivity extends Activity {
         super.onCreate(saved);
         SharedPreferences p=getSharedPreferences("lab13",MODE_PRIVATE);
         markSize=clamp(p.getInt("mark",30),16,48);lineSize=clamp(p.getInt("line",22),0,40);
-        upperGap=clamp(p.getInt("upper",4),0,12);lowerGap=clamp(p.getInt("lower",4),0,12);
+        upperGap=clamp(p.getInt("upper",4),-8,12);lowerGap=clamp(p.getInt("lower",4),0,12);
         shiftX=clamp(p.getInt("x",0),-8,8);shiftY=clamp(p.getInt("y",0),-8,8);pad=clamp(p.getInt("pad",0),0,8);
         width=clamp(p.getInt("width",40),24,60);height=clamp(p.getInt("height",36),24,64);
         geometry=clamp(p.getInt("geometry",4),0,4);mode=clamp(p.getInt("mode",2),0,2);font=clamp(p.getInt("font",0),0,2);
@@ -93,7 +93,7 @@ public final class MainActivity extends Activity {
         updating=true;bindings.clear();previewChips.clear();originalChips.clear();
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
-        TextView title=label("SubHub Lab 1.3 — مختبر التشكيل",17);root.addView(title);
+        TextView title=label("SubHub Lab 1.4 — مختبر التشكيل",17);root.addView(title);
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1f));
@@ -121,7 +121,7 @@ public final class MainActivity extends Activity {
         geometrySpinner=spinner(controls,new String[]{"مربع 40 × 40 dp","أفقي 48 × 36 dp","أفقي 48 × 32 dp","ضيق 28 × 24 dp","مقاس قابل للتعديل"},geometry,v->{geometry=v;refresh();});
         slider(controls,"حجم التشكيل", "sp",16,48,()->markSize,v->markSize=v);
         slider(controls,"حجم الشرطة (0 = إخفاء)", "sp",0,40,()->lineSize,v->lineSize=v);
-        slider(controls,"المسافة فوق الشرطة", "dp",0,12,()->upperGap,v->upperGap=v);
+        slider(controls,"المسافة العلوية (− إنزال الحركة)", "dp",-8,12,()->upperGap,v->upperGap=v);
         slider(controls,"المسافة تحت الشرطة", "dp",0,12,()->lowerGap,v->lowerGap=v);
         slider(controls,"إزاحة الحركة (− يسار / + يمين)","dp",-8,8,()->shiftX,v->shiftX=v);
         slider(controls,"إزاحة المجموعة (− أعلى / + أسفل)","dp",-8,8,()->shiftY,v->shiftY=v);
@@ -233,7 +233,10 @@ public final class MainActivity extends Activity {
                 if(below(k))down=Math.max(down,scratch.height());else up=Math.max(up,scratch.height());
             }
             float baseH=lineSize>0?lineBounds.height():0;
-            float upper=up>0?up+dp(upperGap):0,lower=down>0?down+dp(lowerGap):0;
+            // Reserve the zero-gap layout when lowering upper marks below zero.
+            // Negative upperGap moves only the upper glyph; the line, lower glyphs
+            // and fitted scale keep their zero-gap positions.
+            float upper=up>0?up+dp(Math.max(0,upperGap)):0,lower=down>0?down+dp(lowerGap):0;
             float groupH=upper+baseH+lower,groupW=Math.max(lineSize>0?lineBounds.width():0,maxMarkW+2f*Math.abs(dp(shiftX)));
             float scale=1f;
             if(fit&&groupH>0&&groupW>0){
