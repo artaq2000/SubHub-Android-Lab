@@ -19,7 +19,7 @@ public final class TextLabActivity extends Activity {
     private static final String[] FORMS={"\ufe76","\ufe78","\ufe7a","\ufe7e","\ufe7c","\ufe70","\ufe72","\ufe74"};
     private static final String[] NAMES={"فتحة","ضمة","كسرة","سكون","شدة","تنوين فتح","تنوين ضم","تنوين كسر"};
     private EditText input;
-    private LinearLayout header,stripSlot,editor;
+    private LinearLayout header,stripSlot,editor,letterLine;
     private TextView status;
     private String group="diacritics",saved=SAMPLE;
     private ArabicLetterEdit.Range word;
@@ -74,7 +74,9 @@ public final class TextLabActivity extends Activity {
         input.setOnTouchListener((v,e)->{
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){touchTime=e.getEventTime();touchX=e.getX();touchY=e.getY();moved=false;}
             else if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(Math.abs(e.getX()-touchX)>dp(8)||Math.abs(e.getY()-touchY)>dp(8))moved=true;}
-            else if(e.getActionMasked()==MotionEvent.ACTION_UP&&!moved&&e.getEventTime()-touchTime<450&&!tools&&"diacritics".equals(group)){
+            else if(e.getActionMasked()==MotionEvent.ACTION_UP&&(moved||e.getEventTime()-touchTime>=450)){
+                if(word!=null)input.post(this::exitLetters);
+            }else if(e.getActionMasked()==MotionEvent.ACTION_UP&&!tools&&"diacritics".equals(group)){
                 int offset=input.getOffsetForPosition(e.getX(),e.getY());
                 // Let EditText finish normal caret placement first. A drag/long press retains native behavior.
                 input.post(()->{if(!isFinishing()&&!tools&&"diacritics".equals(group))selectWord(offset);});
@@ -113,10 +115,10 @@ public final class TextLabActivity extends Activity {
     }
     private void chooseGroup(String name){group=name;tools=false;exitLetters();rebuildStrip();say("diacritics".equals(group)?"المس كلمة لتحديد حروفها.":"الكتابة العادية — لا يتم فصل الحروف.");}
     private void rebuildHeader(){
-        header.removeAllViews();
+        header.removeAllViews();letterLine=null;
         if(word!=null){
             List<ArabicLetterEdit.Range> letters=ArabicLetterEdit.letters(input.getText().toString(),word);
-            LinearLayout line=row(true);HorizontalScrollView sc=scroll(line);header.addView(sc,new LinearLayout.LayoutParams(0,dp(36),1));
+            LinearLayout line=row(true);letterLine=line;HorizontalScrollView sc=scroll(line);header.addView(sc,new LinearLayout.LayoutParams(0,dp(36),1));
             for(int i=0;i<letters.size();i++){
                 int at=i;ArabicLetterEdit.Range r=letters.get(i);TextView b=chip(input.getText().subSequence(r.start,r.end).toString(),i==picked,()->{picked=at;highlight();updateLetterSelection(line);say("اختر الحركة للحرف المحدد.");});
                 b.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);b.setTextSize(21);fixed(line,b,32,36);
@@ -167,7 +169,12 @@ public final class TextLabActivity extends Activity {
         ArabicLetterEdit.Range l=letters.get(picked);String old=text.substring(l.start,l.end),next=ArabicLetterEdit.change(old,k);
         if(!old.equals(next)){remember(text);internal=true;try{input.getText().replace(l.start,l.end,next);}finally{internal=false;}
             word=new ArabicLetterEdit.Range(word.start,word.end+next.length()-old.length());}
-        highlight();rebuildHeader();say(k<0?"تمت إزالة تشكيل الحرف المحدد فقط.":"تمت إضافة "+NAMES[k]+" — اختر حرفاً آخر مباشرة.");
+        highlight();
+        if(letterLine!=null&&picked<letterLine.getChildCount()){
+            ArabicLetterEdit.Range updated=ArabicLetterEdit.letters(input.getText().toString(),word).get(picked);
+            TextView b=(TextView)letterLine.getChildAt(picked);b.setText(input.getText().subSequence(updated.start,updated.end).toString());b.setContentDescription(b.getText());
+        }else rebuildHeader();
+        say(k<0?"تمت إزالة تشكيل الحرف المحدد فقط.":"تمت إضافة "+NAMES[k]+" — اختر حرفاً آخر مباشرة.");
     }
     private final class MarkView extends View{
         final int kind;final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG),rule=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -180,8 +187,8 @@ public final class TextLabActivity extends Activity {
             String form=FORMS[kind];ink.getTextBounds(form,0,form.length(),bounds);
             float x=getWidth()/2f,y=getHeight()/2f,top=dp(1),bottom=getHeight()-dp(1),left=dp(2),right=getWidth()-dp(2);
             rule.setColor(0x809bb2c7);rule.setStrokeWidth(d);rule.setStrokeCap(Paint.Cap.ROUND);
+            if(!ink.hasGlyph(form)||bounds.isEmpty()){ink.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,19,getResources().getDisplayMetrics()));ink.setTextAlign(Paint.Align.CENTER);c.drawText("ـ"+ArabicLetterEdit.MARKS[kind],x,y-(ink.ascent()+ink.descent())/2,ink);ink.setTextAlign(Paint.Align.LEFT);return;}
             if(right-left>d)c.drawLine(left+d/2,y,right-d/2,y,rule);
-            if(!ink.hasGlyph(form)||bounds.isEmpty()){ink.setTextSize(dp(19));ink.setTextAlign(Paint.Align.CENTER);c.drawText("ـ"+ArabicLetterEdit.MARKS[kind],x,y-ink.ascent()/2,ink);ink.setTextAlign(Paint.Align.LEFT);return;}
             float up=0,down=0,w=0;
             for(int k=0;k<8;k++){if(!ink.hasGlyph(FORMS[k]))continue;ink.getTextBounds(FORMS[k],0,FORMS[k].length(),scratch);w=Math.max(w,scratch.width());if(below(k))down=Math.max(down,scratch.height());else up=Math.max(up,scratch.height());}
             float scale=CenteredMarkGeometry.scale(right-left,y-d/2-top,bottom-y-d/2,w,up,down,d,true);
