@@ -178,7 +178,7 @@ public final class MainActivity extends Activity {
         private final Paint drawInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
         LowerMarkChip(int kind){
             super(MainActivity.this);
-            isolated=kind==2?"\\ufe7a":"\\ufe74";
+            isolated=kind==2?"ﹺ":"ﹴ";
             setText("");
             setContentDescription(NAMES[kind]+" — تجربة");
             setTextColor(0xffe8eff8);
