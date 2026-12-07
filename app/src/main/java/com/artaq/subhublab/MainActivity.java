@@ -3,6 +3,9 @@ package com.artaq.subhublab;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Typeface;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.content.res.Configuration;
 import android.view.Gravity;
@@ -16,9 +19,12 @@ public final class MainActivity extends Activity {
     private static final String[] NAMES={"فتحة","ضمة","كسرة","سكون","شدة","تنوين فتح","تنوين ضم","تنوين كسر"};
     private final List<TextView> chips=new ArrayList<>();
     private final List<TextView> custom=new ArrayList<>();
+    private final List<LowerMarkChip> lowerTests=new ArrayList<>();
+    private int lowerX=0, lowerGap=4;
+    private TextView xLabel, gapLabel, lowerStatus;
     private float size=30;
-    private int pad=0, height=40;
-    private boolean fontPadding=true, single=true;
+    private int pad=0, height=36;
+    private boolean fontPadding=true, single=false;
     private TextView sizeLabel, heightLabel, padLabel, sample, info;
     private int font=0;
     private LinearLayout root;
@@ -46,11 +52,12 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        if(state!=null){size=state.getFloat("size",30);pad=state.getInt("pad",0);height=state.getInt("height",40);fontPadding=state.getBoolean("fp",true);single=state.getBoolean("single",true);font=state.getInt("font",0);}
+        if(state!=null){size=state.getFloat("size",30);pad=state.getInt("pad",0);height=state.getInt("height",36);fontPadding=state.getBoolean("fp",true);single=state.getBoolean("single",false);font=state.getInt("font",0);lowerX=state.getInt("lowerX",0);lowerGap=state.getInt("lowerGap",4);}
         build();
     }
     @Override protected void onSaveInstanceState(Bundle out){
         out.putFloat("size",size);out.putInt("pad",pad);out.putInt("height",height);
+        out.putInt("lowerX",lowerX);out.putInt("lowerGap",lowerGap);
         out.putBoolean("fp",fontPadding);out.putBoolean("single",single);out.putInt("font",font);
         super.onSaveInstanceState(out);
     }
@@ -58,7 +65,7 @@ public final class MainActivity extends Activity {
         super.onConfigurationChanged(cfg); refresh();
     }
     private void build(){
-        chips.clear();custom.clear();
+        chips.clear();custom.clear();lowerTests.clear();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xff111922);
         root=vertical();root.setPadding(dp(12),dp(12),dp(12),dp(20));root.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);scroll.addView(root);setContentView(scroll);
         addLabel(root,"SubHub Lab — مختبر التشكيل",22);
@@ -91,6 +98,16 @@ public final class MainActivity extends Activity {
             public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int pos,long id){font=pos;refresh();}
             public void onNothingSelected(android.widget.AdapterView<?> p){}
         });
+        addLabel(root,"مقارنة الكسرة وتنوين الكسر — تجربة جديدة",17);
+        addLabel(root,"الأصل: النص القديم. التجربة: تطويل وحركة طباعية منفصلة، دون مسارات أو رسم يدوي. جرّب المسافة والمحاذاة.",12);
+        xLabel=label("",14);root.addView(xLabel);
+        SeekBar xBar=new SeekBar(this);xBar.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);xBar.setMax(16);xBar.setProgress(lowerX+8);root.addView(xBar);
+        xBar.setOnSeekBarChangeListener(listener(v->{lowerX=v-8;refresh();}));
+        gapLabel=label("",14);root.addView(gapLabel);
+        SeekBar gapBar=new SeekBar(this);gapBar.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);gapBar.setMax(12);gapBar.setProgress(lowerGap);root.addView(gapBar);
+        gapBar.setOnSeekBarChangeListener(listener(v->{lowerGap=v;refresh();}));
+        addLowerComparison();
+        lowerStatus=label("",12);root.addView(lowerStatus);
         addStrip("مربع — 40 × 40 dp",40,40,false);
         addStrip("أفقي — 48 × 32 dp",48,32,false);
         addStrip("ضيق — 28 × 24 dp",28,24,false);
@@ -128,6 +145,71 @@ public final class MainActivity extends Activity {
             col.addView(name,new LinearLayout.LayoutParams(-2,dp(23)));
         }
     }
+    private void addLowerComparison(){
+        for(int k:new int[]{2,7}){
+            final int at=k;
+            LinearLayout line=row();root.addView(line);
+            TextView name=label(NAMES[k],13);
+            line.addView(name,new LinearLayout.LayoutParams(0,dp(42),1));
+            LinearLayout oldCol=vertical();oldCol.setGravity(Gravity.CENTER);
+            line.addView(oldCol,new LinearLayout.LayoutParams(dp(84),-2));
+            TextView old=label("ـ"+MARKS[k],30);old.setGravity(Gravity.CENTER);
+            old.setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
+            old.setBackground(bg(0xff233448,0xff42536a,8));
+            old.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+            oldCol.addView(old,new LinearLayout.LayoutParams(dp(48),dp(height)));
+            oldCol.addView(label("الأصل",11));chips.add(old);custom.add(old);
+            old.setOnClickListener(v->{if(sample!=null)sample.setText("ب"+MARKS[at]);});
+            LinearLayout newCol=vertical();newCol.setGravity(Gravity.CENTER);
+            line.addView(newCol,new LinearLayout.LayoutParams(dp(84),-2));
+            LowerMarkChip experiment=new LowerMarkChip(k);
+            newCol.addView(experiment,new LinearLayout.LayoutParams(dp(48),dp(height)));
+            newCol.addView(label("التجربة",11));
+            lowerTests.add(experiment);custom.add(experiment);chips.add(experiment);
+            experiment.setOnClickListener(v->{if(sample!=null)sample.setText("ب"+MARKS[at]);});
+        }
+    }
+
+    // Experimental display only: both components are native font text,
+    // not invented glyph outlines. Only the original combining mark is inserted.
+    private final class LowerMarkChip extends TextView {
+        private final String isolated;
+        private final Rect lineBounds=new Rect(), markBounds=new Rect();
+        private final Paint drawInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        LowerMarkChip(int kind){
+            super(MainActivity.this);
+            isolated=kind==2?"\\ufe7a":"\\ufe74";
+            setText("");
+            setContentDescription(NAMES[kind]+" — تجربة");
+            setTextColor(0xffe8eff8);
+            setGravity(Gravity.CENTER);
+            setBackground(bg(0xff233448,0xff42536a,8));
+        }
+        @Override protected void onDraw(Canvas canvas){
+            drawInk.set(getPaint());
+            drawInk.setColor(getCurrentTextColor());
+            drawInk.setTextAlign(Paint.Align.LEFT);
+            if(!drawInk.hasGlyph(isolated))return;
+            String base="ـ";
+            drawInk.getTextBounds(base,0,base.length(),lineBounds);
+            drawInk.getTextBounds(isolated,0,isolated.length(),markBounds);
+            if(lineBounds.isEmpty()||markBounds.isEmpty())return;
+            float left=getPaddingLeft()+dp(1), right=getWidth()-getPaddingRight()-dp(1);
+            float top=getPaddingTop()+dp(1), bottom=getHeight()-getPaddingBottom()-dp(1);
+            float groupH=lineBounds.height()+dp(lowerGap)+markBounds.height();
+            float cx=(left+right)/2f;
+            float lineTop=(top+bottom-groupH)/2f;
+            float lineY=lineTop-lineBounds.top;
+            float markY=lineTop+lineBounds.height()+dp(lowerGap)-markBounds.top;
+            canvas.save();
+            canvas.clipRect(left,top,right,bottom);
+            canvas.drawText(base,cx-lineBounds.exactCenterX(),lineY,drawInk);
+            canvas.drawText(isolated,cx+dp(lowerX)-markBounds.exactCenterX(),markY,drawInk);
+            canvas.restore();
+        }
+        boolean supportsMark(){return getPaint().hasGlyph(isolated);}
+    }
+
     private void refresh(){
         if(sizeLabel==null||heightLabel==null||padLabel==null)return;
         sizeLabel.setText("حجم التشكيل: "+Math.round(size)+" sp");
@@ -142,6 +224,11 @@ public final class MainActivity extends Activity {
             chip.setIncludeFontPadding(fontPadding);chip.setEllipsize(null);
             chip.setPadding(0,dp(pad),0,dp(pad));
         }
+        if(xLabel!=null)xLabel.setText("المحاذاة الأفقية: "+lowerX+" dp (− يسار / + يمين)");
+        if(gapLabel!=null)gapLabel.setText("المسافة أسفل التطويل: "+lowerGap+" dp");
+        boolean supported=true;
+        for(LowerMarkChip chip:lowerTests){supported &= chip.supportsMark();chip.invalidate();}
+        if(lowerStatus!=null)lowerStatus.setText(supported?"الخط يعلن دعم الشكلين المنفصلين؛ افحص ظهور الحركة فعلياً.":"الخط لا يدعم أحد الشكلين المنفصلين؛ استخدم الأصل للمقارنة.");
         for(TextView chip:custom){
             android.view.ViewGroup.LayoutParams p=chip.getLayoutParams();
             if(p.height!=dp(height)){p.height=dp(height);chip.setLayoutParams(p);}
