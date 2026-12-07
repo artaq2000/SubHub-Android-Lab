@@ -29,6 +29,10 @@ public final class MainActivity extends Activity {
     private final List<MarkChip> previewChips=new ArrayList<>();
     private final List<MarkChip> originalChips=new ArrayList<>();
     private final List<Binding> bindings=new ArrayList<>();
+    private final List<Strip> strips=new ArrayList<>();
+    private boolean autoWidth=true;
+    private int viewportPercent=100,minCell=28,cellGap=2;
+    private TextView widthStatus;
     private int markSize=30,lineSize=22,upperGap=4,lowerGap=4,shiftX=0,shiftY=0,pad=0,width=40,height=36;
     private int mode=2,geometry=4,font=0;
     private boolean fit=true,compare=true,fontPadding=true,single=false,alignBaseline=false;
@@ -76,6 +80,8 @@ public final class MainActivity extends Activity {
         fit=p.getBoolean("fit",true);compare=p.getBoolean("compare",true);fontPadding=p.getBoolean("fp",true);
         single=p.getBoolean("single",false);alignBaseline=p.getBoolean("baseline",false);
         selected=p.getString("selected","");
+        autoWidth=p.getBoolean("autoWidth",true);viewportPercent=clamp(p.getInt("viewportPercent",100),50,100);
+        minCell=clamp(p.getInt("minCell",28),24,44);cellGap=clamp(p.getInt("cellGap",2),0,6);
         build();
     }
     private void save(){
@@ -84,16 +90,17 @@ public final class MainActivity extends Activity {
             .putInt("x",shiftX).putInt("y",shiftY).putInt("pad",pad).putInt("width",width).putInt("height",height)
             .putInt("geometry",geometry).putInt("mode",mode).putInt("font",font).putBoolean("fit",fit)
             .putBoolean("compare",compare).putBoolean("fp",fontPadding).putBoolean("single",single)
-            .putBoolean("baseline",alignBaseline).putString("selected",selected).apply();
+            .putBoolean("baseline",alignBaseline).putString("selected",selected)
+            .putBoolean("autoWidth",autoWidth).putInt("viewportPercent",viewportPercent).putInt("minCell",minCell).putInt("cellGap",cellGap).apply();
     }
     @Override protected void onPause(){save();super.onPause();}
     @Override public void onConfigurationChanged(Configuration cfg){super.onConfigurationChanged(cfg);build();}
 
     private void build(){
-        updating=true;bindings.clear();previewChips.clear();originalChips.clear();
+        updating=true;bindings.clear();previewChips.clear();originalChips.clear();strips.clear();widthStatus=null;
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
-        TextView title=label("SubHub Lab 1.4 — مختبر التشكيل",17);root.addView(title);
+        TextView title=label("SubHub Lab 1.5 — مختبر التشكيل",17);root.addView(title);
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1f));
@@ -103,6 +110,7 @@ public final class MainActivity extends Activity {
         if(landscape)body.addView(previewScroll,new LinearLayout.LayoutParams(0,-1,1.15f));
         else body.addView(previewScroll,new LinearLayout.LayoutParams(-1,-2));
         dimensions=label("",12);preview.addView(dimensions);
+        widthStatus=label("",11);preview.addView(widthStatus);
         heading(preview,"التجربة — النتيجة مباشرة",13);
         addStrip(preview,false);
         originalGroup=vertical();preview.addView(originalGroup);
@@ -116,7 +124,12 @@ public final class MainActivity extends Activity {
         if(landscape)body.addView(sc,new LinearLayout.LayoutParams(0,-1,1f));
         else body.addView(sc,new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout controls=vertical();controls.setPadding(dp(5),dp(3),dp(5),dp(6));sc.addView(controls);
-        heading(controls,"التحكم المباشر",15);
+        heading(controls,"اختبار عرض أزرار نافذة التحرير",15);
+        check(controls,"إظهار الأزرار التسعة تلقائياً إن اتسعت النافذة",autoWidth,v->{autoWidth=v;refresh();});
+        slider(controls,"عرض نافذة الاختبار","%",50,100,()->viewportPercent,v->viewportPercent=v);
+        slider(controls,"أقل عرض للزر (تلقائي)","dp",24,44,()->minCell,v->minCell=v);
+        slider(controls,"المسافة بين الأزرار","dp",0,6,()->cellGap,v->cellGap=v);
+        heading(controls,"التحكم في الشكل والحجم",15);
         modeSpinner=spinner(controls,new String[]{"الأصل: نص واحد","فصل الكسرة وتنوين الكسر فقط","فصل الحركات الثماني عن الشرطة"},mode,v->{mode=v;refresh();});
         geometrySpinner=spinner(controls,new String[]{"مربع 40 × 40 dp","أفقي 48 × 36 dp","أفقي 48 × 32 dp","ضيق 28 × 24 dp","مقاس قابل للتعديل"},geometry,v->{geometry=v;refresh();});
         slider(controls,"حجم التشكيل", "sp",16,48,()->markSize,v->markSize=v);
@@ -125,7 +138,7 @@ public final class MainActivity extends Activity {
         slider(controls,"المسافة تحت الشرطة", "dp",0,12,()->lowerGap,v->lowerGap=v);
         slider(controls,"إزاحة الحركة (− يسار / + يمين)","dp",-8,8,()->shiftX,v->shiftX=v);
         slider(controls,"إزاحة المجموعة (− أعلى / + أسفل)","dp",-8,8,()->shiftY,v->shiftY=v);
-        slider(controls,"عرض الزر المتغير","dp",24,60,()->width,v->{width=v;geometry=4;});
+        slider(controls,"عرض الزر اليدوي (عند إلغاء التلقائي)","dp",24,60,()->width,v->{width=v;geometry=4;});
         slider(controls,"ارتفاع الزر المتغير","dp",24,64,()->height,v->{height=v;geometry=4;});
         slider(controls,"الحشوة العمودية","dp",0,8,()->pad,v->pad=v);
         fitBox=check(controls,"ملاءمة تلقائية عند ضيق الزر",fit,v->{fit=v;refresh();});
@@ -138,7 +151,8 @@ public final class MainActivity extends Activity {
         TextView reset=label("استعادة الإعدادات الافتراضية",14);reset.setGravity(Gravity.CENTER);
         reset.setBackground(bg(CHIP,EDGE,6));controls.addView(reset,new LinearLayout.LayoutParams(-1,dp(40)));
         reset.setOnClickListener(v->{markSize=30;lineSize=22;upperGap=lowerGap=4;shiftX=shiftY=pad=0;width=40;height=36;
-            mode=2;geometry=4;font=0;fit=compare=fontPadding=true;single=alignBaseline=false;selected="";build();save();});
+            mode=2;geometry=4;font=0;fit=compare=fontPadding=true;single=alignBaseline=false;selected="";
+            autoWidth=true;viewportPercent=100;minCell=28;cellGap=2;build();save();});
         info=label("",11);controls.addView(info);
         updating=false;refresh();
     }
@@ -177,15 +191,68 @@ public final class MainActivity extends Activity {
         CheckBox c=new CheckBox(this);c.setText(text);c.setTextSize(12);c.setChecked(value);parent.addView(c);
         c.setOnCheckedChangeListener((b,v)->{if(!updating){action.set(v);save();}});return c;
     }
+    private final class Strip {
+        final FrameLayout slot;
+        final HorizontalScrollView scroll;
+        final LinearLayout cells;
+        final TextView clear;
+        final boolean original;
+        Strip(FrameLayout slot,HorizontalScrollView scroll,LinearLayout cells,TextView clear,boolean original){
+            this.slot=slot;this.scroll=scroll;this.cells=cells;this.clear=clear;this.original=original;
+        }
+    }
     private void addStrip(LinearLayout parent,boolean original){
-        HorizontalScrollView sc=new HorizontalScrollView(this);sc.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);sc.setHorizontalScrollBarEnabled(false);
-        LinearLayout r=row();sc.addView(r,new HorizontalScrollView.LayoutParams(-2,-2));parent.addView(sc);
+        FrameLayout slot=new FrameLayout(this);parent.addView(slot,new LinearLayout.LayoutParams(-1,-2));
+        HorizontalScrollView sc=new HorizontalScrollView(this);
+        sc.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);sc.setHorizontalScrollBarEnabled(false);sc.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        slot.addView(sc,new FrameLayout.LayoutParams(-1,-2,Gravity.RIGHT));
+        LinearLayout r=row();r.setBaselineAligned(false);sc.addView(r,new HorizontalScrollView.LayoutParams(-2,-2));
+        TextView clear=label("إزالة",12);clear.setGravity(Gravity.CENTER);clear.setSingleLine(true);
+        clear.setContentDescription("إزالة التشكيل");clear.setBackground(bg(CHIP,EDGE,7));
+        clear.setMinWidth(0);clear.setMinimumWidth(0);clear.setPadding(0,0,0,0);
+        clear.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,TypedValue.COMPLEX_UNIT_SP);
+        r.addView(clear,new LinearLayout.LayoutParams(dp(cellW()),dp(cellH())));
+        clear.setOnClickListener(v->{selected="";sample.setText("ب");save();});
         for(int k=0;k<8;k++){
             final int at=k;
             MarkChip c=new MarkChip(k,original);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(cellW()),dp(cellH()));p.setMargins(dp(1),0,dp(1),0);
-            r.addView(c,p);(original?originalChips:previewChips).add(c);
+            r.addView(c,new LinearLayout.LayoutParams(dp(cellW()),dp(cellH())));
+            (original?originalChips:previewChips).add(c);
             c.setOnClickListener(v->{selected=MARKS[at];sample.setText("ب"+selected);save();});
+        }
+        Strip strip=new Strip(slot,sc,r,clear,original);strips.add(strip);
+        slot.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,orr,obb)->{
+            if(rr-l!=orr-ol&&strips.contains(strip))sizeStrip(strip);
+        });
+    }
+    // Use actual measured preview width, not screen pixels or a guessed cell width.
+    private void sizeStrip(Strip strip){
+        int available=strip.slot.getWidth();
+        if(available<=0)return;
+        int viewport=Math.max(1,Math.round(available*viewportPercent/100f));
+        FrameLayout.LayoutParams sp=(FrameLayout.LayoutParams)strip.scroll.getLayoutParams();
+        if(sp.width!=viewport){sp.width=viewport;strip.scroll.setLayoutParams(sp);}
+        int gap=dp(cellGap),count=strip.cells.getChildCount(),gaps=Math.max(0,count-1)*gap;
+        if(count==0)return;
+        int min=dp(minCell);
+        int base=autoWidth?Math.max(min,Math.max(0,viewport-gaps)/count):dp(cellW());
+        int total=base*count+gaps;
+        int remainder=autoWidth&&total<=viewport?viewport-total:0;
+        for(int i=0;i<count;i++){
+            View child=strip.cells.getChildAt(i);
+            LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)child.getLayoutParams();
+            int w=base+(i<remainder?1:0),h=dp(cellH()),margin=i==0?0:gap;
+            if(p.width!=w||p.height!=h||p.getMarginStart()!=margin){
+                p.width=w;p.height=h;p.setMarginStart(margin);p.setMarginEnd(0);child.setLayoutParams(p);
+            }
+        }
+        if(total<=viewport)strip.scroll.scrollTo(0,0);
+        if(!strip.original&&widthStatus!=null){
+            float density=getResources().getDisplayMetrics().density;
+            int full=total<=viewport?count:Math.max(0,Math.min(count,(viewport+gap)/(base+gap)));
+            widthStatus.setText("عرض الصف: "+Math.round(viewport/density)+" dp • الزر: "+String.format(java.util.Locale.US,"%.1f",base/density)+" dp • "+
+                (total<=viewport?"9/9 ظاهرة — دون سحب":full+"/9 ظاهرة بالكامل — يلزم السحب")+
+                " • الفاصل "+cellGap+" dp");
         }
     }
 
@@ -208,8 +275,6 @@ public final class MainActivity extends Activity {
             setTypeface(face(),Typeface.NORMAL);setTextSize(TypedValue.COMPLEX_UNIT_SP,markSize);
             setSingleLine(single);setMaxLines(1);setHorizontallyScrolling(false);setIncludeFontPadding(fontPadding);
             setEllipsize(null);setPadding(0,dp(pad),0,dp(pad));
-            ViewGroup.LayoutParams p=getLayoutParams();
-            if(p.width!=dp(cellW())||p.height!=dp(cellH())){p.width=dp(cellW());p.height=dp(cellH());setLayoutParams(p);}
             invalidate();
         }
         @Override protected void onDraw(Canvas c){
@@ -270,10 +335,11 @@ public final class MainActivity extends Activity {
         if(geometrySpinner.getSelectedItemPosition()!=geometry)geometrySpinner.setSelection(geometry);
         if(fontSpinner.getSelectedItemPosition()!=font)fontSpinner.setSelection(font);
         baselineBox.setEnabled(mode==1);originalGroup.setVisibility(compare?View.VISIBLE:View.GONE);
-        dimensions.setText(cellW()+" × "+cellH()+" dp  •  التشكيل "+markSize+" sp  •  الشرطة "+lineSize+" sp");
+        dimensions.setText("ارتفاع "+cellH()+" dp  •  التشكيل "+markSize+" sp  •  الشرطة "+lineSize+" sp");
         int missing=0,active=0;
         for(MarkChip chip:previewChips){chip.update();if(separate(chip.kind)){active++;if(!chip.canSeparate())missing++;}}
         for(MarkChip chip:originalChips)chip.update();
+        for(Strip strip:strips)sizeStrip(strip);
         sample.setText("ب"+selected);
         status.setText(mode==0?"النص الأصلي: حجما الشرطة والحركة مرتبطان.":
             "الأشكال المنفصلة المدعومة: "+(active-missing)+"/"+active+
