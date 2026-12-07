@@ -21,6 +21,13 @@ public final class TextLabActivity extends Activity {
     private EditText input;
     private LinearLayout header,stripSlot,editor,letterLine;
     private TextView status;
+    private boolean autoKeyboard,pendingKeyboard;
+    private int keyboardGeneration;
+    private ScrollView page;
+    private LinearLayout root,nav,keyboardOptions;
+    private FrameLayout stage;
+    private View resetControl;
+    private ViewTreeObserver.OnGlobalLayoutListener windowObserver;
     private String group="diacritics",saved=SAMPLE;
     private ArabicLetterEdit.Range word;
     private int picked=-1,wordAnchor=-1;
@@ -44,13 +51,22 @@ public final class TextLabActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
+        autoKeyboard=getPreferences(MODE_PRIVATE).getBoolean(keyboardKey(),!landscape);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(state!=null){saved=state.getString("saved",SAMPLE);group=state.getString("group","diacritics");tools=state.getBoolean("tools");picked=state.getInt("picked",-1);wordAnchor=state.getInt("anchor",-1);ArrayList<String> stack=state.getStringArrayList("undo");if(stack!=null)undo.addAll(stack);}
         String initial=state==null?SAMPLE:state.getString("text",SAMPLE);
-        LinearLayout root=col();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));setContentView(root);
-        LinearLayout nav=row(true);root.addView(nav);
-        TextView title=chip("SubHub Lab 1.8 — تحرير النص",false,()->{});title.setClickable(false);
+        page=new ScrollView(this);page.setFillViewport(true);page.setBackgroundColor(BACK);page.setVerticalScrollBarEnabled(false);
+        root=col();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(4),dp(8),dp(4));
+        page.addView(root,new ScrollView.LayoutParams(-1,-2));setContentView(page);
+        nav=row(true);root.addView(nav);
+        TextView title=chip("SubHub Lab 1.9 — تحرير النص",false,()->{});title.setClickable(false);
         nav.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));fixed(nav,chip("مختبر التشكيل",false,this::finish),110,36);
-        FrameLayout stage=new FrameLayout(this);LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,-2);sl.topMargin=dp(8);root.addView(stage,sl);
+        keyboardOptions=row(true);root.addView(keyboardOptions,new LinearLayout.LayoutParams(-1,dp(44)));
+        CheckBox automatic=new CheckBox(this);automatic.setText("إظهار لوحة المفاتيح تلقائياً");automatic.setTextSize(12);automatic.setTextColor(INK);automatic.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));automatic.setChecked(autoKeyboard);
+        keyboardOptions.addView(automatic,new LinearLayout.LayoutParams(0,-1,1));
+        fixed(keyboardOptions,chip("⌨ كتابة",false,()->requestKeyboard(true)),76,36);
+        automatic.setOnCheckedChangeListener((button,checked)->{autoKeyboard=checked;getPreferences(MODE_PRIVATE).edit().putBoolean(keyboardKey(),checked).apply();applyKeyboardPolicy();});
+        stage=new FrameLayout(this);LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,-2);sl.topMargin=dp(4);root.addView(stage,sl);
         editor=landscape?row(false):col();editor.setPadding(dp(8),dp(6),dp(8),dp(6));editor.setBackground(bg(PANEL,EDGE,12));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(16),dp(landscape?720:420));
         stage.addView(editor,new FrameLayout.LayoutParams(Math.max(1,width),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
@@ -64,15 +80,16 @@ public final class TextLabActivity extends Activity {
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
         input.setBackground(bg(0xff101c29,0xff60b9be,8));input.setHighlightColor(0xff315e68);input.setPadding(dp(8),dp(5),dp(8),dp(5));
         input.setMinLines(2);input.setMaxLines(4);input.setText(initial);
+        input.setShowSoftInputOnFocus(autoKeyboard);
         LinearLayout.LayoutParams ip=landscape?new LinearLayout.LayoutParams(0,dp(88),1f):new LinearLayout.LayoutParams(-1,dp(78));
         if(landscape)ip.leftMargin=dp(5);else ip.topMargin=dp(4);editor.addView(input,ip);
         if(landscape){LinearLayout rail=col();fixed(rail,chip("×",false,this::finish),32,36);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(32),-2);rp.leftMargin=dp(4);editor.addView(rail,rp);}
         status=new TextView(this);status.setTextColor(0xffa5b4c5);status.setTextSize(12);status.setGravity(Gravity.CENTER);status.setPadding(0,dp(8),0,dp(8));root.addView(status);
-        TextView reset=chip("استعادة النص التجريبي",false,()->{internal=true;input.setText(SAMPLE);internal=false;undo.clear();saved=SAMPLE;exitLetters();say("تمت استعادة النص.");});root.addView(reset,new LinearLayout.LayoutParams(-1,dp(36)));
+        TextView reset=chip("استعادة النص التجريبي",false,()->{internal=true;input.setText(SAMPLE);internal=false;undo.clear();saved=SAMPLE;exitLetters();say("تمت استعادة النص.");});root.addView(reset,new LinearLayout.LayoutParams(-1,dp(36)));resetControl=reset;
         root.setFocusableInTouchMode(true);root.requestFocus();
         input.setSelection(Math.min(initial.length(),state==null?initial.length():state.getInt("cursor",initial.length())));
         input.setOnTouchListener((v,e)->{
-            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){touchTime=e.getEventTime();touchX=e.getX();touchY=e.getY();moved=false;}
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){input.setShowSoftInputOnFocus(autoKeyboard);touchTime=e.getEventTime();touchX=e.getX();touchY=e.getY();moved=false;}
             else if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(Math.abs(e.getX()-touchX)>dp(8)||Math.abs(e.getY()-touchY)>dp(8))moved=true;}
             else if(e.getActionMasked()==MotionEvent.ACTION_UP&&(moved||e.getEventTime()-touchTime>=450)){
                 if(word!=null)input.post(this::exitLetters);
@@ -90,10 +107,59 @@ public final class TextLabActivity extends Activity {
         });
         if(wordAnchor>=0&&!tools&&"diacritics".equals(group)){word=ArabicLetterEdit.wordAt(initial,wordAnchor);if(word==null)picked=-1;}
         rebuildHeader();rebuildStrip();highlight();
-        say("المس كلمة عربية لتظهر حروفها في الصف الأول. الكتابة العادية تبقى متاحة.");
+        say(autoKeyboard?"المس كلمة لتظهر حروفها، أو اكتب باستخدام لوحة المفاتيح.":"الكيبورد التلقائي معطّل — المس كلمة أو استخدم زر كتابة لفتحه يدوياً.");
+        // Measure the actual resized viewport. Never compress the two tool rows to fit page chrome.
+        windowObserver=this::reflowForKeyboard;
+        page.getViewTreeObserver().addOnGlobalLayoutListener(windowObserver);
+        pendingKeyboard=autoKeyboard&&(state==null||state.getBoolean("keyboardWasVisible",false));
+        page.post(this::reflowForKeyboard);
+    }
+    private String keyboardKey(){return (landscape?"landscape_":"portrait_")+"auto_keyboard";}
+    private boolean keyboardVisible(){
+        if(android.os.Build.VERSION.SDK_INT>=30){WindowInsets i=page.getRootWindowInsets();if(i!=null)return i.isVisible(WindowInsets.Type.ime());}
+        Rect frame=new Rect();page.getWindowVisibleDisplayFrame(frame);
+        return !frame.isEmpty()&&page.getRootView().getHeight()-frame.height()>dp(100);
+    }
+    private void reflowForKeyboard(){
+        if(isFinishing()||page.getHeight()<=0)return;
+        boolean keyboard=keyboardVisible();
+        // Some older IMEs do not report insets reliably; a very short landscape viewport is also a signal to prioritize editing.
+        boolean compact=landscape&&(keyboard||page.getHeight()<dp(180));
+        int vis=compact?View.GONE:View.VISIBLE;
+        for(View v:new View[]{nav,keyboardOptions,status,resetControl})if(v.getVisibility()!=vis)v.setVisibility(vis);
+        int w=Math.max(1,Math.min(stage.getWidth(),dp(landscape?720:420)));
+        if(stage.getWidth()>0&&editor.getLayoutParams().width!=w){editor.getLayoutParams().width=w;editor.requestLayout();}
+        // The scroll container is the last resort if an exceptionally tall keyboard leaves less than two rows.
+        // In normal landscape there is no vertical scrolling inside the editor.
+        int top=compact?0:dp(4);LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)stage.getLayoutParams();
+        if(p.topMargin!=top){p.topMargin=top;stage.setLayoutParams(p);}
+        if(compact&&page.getScrollY()!=0)page.scrollTo(0,0);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused&&pendingKeyboard&&input!=null){pendingKeyboard=false;requestKeyboard(false);}
+    }
+    private void requestKeyboard(boolean explicit){
+        if(!explicit&&!autoKeyboard)return;
+        final int generation=++keyboardGeneration;
+        input.requestFocus();
+        input.post(()->{if(isFinishing()||!input.hasFocus()||generation!=keyboardGeneration||(!explicit&&!autoKeyboard))return;
+            InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+            if(imm!=null)imm.showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+    private void applyKeyboardPolicy(){
+        pendingKeyboard=false;keyboardGeneration++;input.setShowSoftInputOnFocus(autoKeyboard);
+        if(autoKeyboard){requestKeyboard(false);say("الإظهار التلقائي مفعّل لهذا الاتجاه.");}
+        else{InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(input.getWindowToken(),0);say("الإظهار التلقائي معطّل — اختر الحروف دون كيبورد.");}
+    }
+    @Override protected void onDestroy(){
+        keyboardGeneration++;pendingKeyboard=false;
+        if(page!=null&&windowObserver!=null&&page.getViewTreeObserver().isAlive())page.getViewTreeObserver().removeOnGlobalLayoutListener(windowObserver);
+        super.onDestroy();
     }
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putString("text",input.getText().toString());b.putString("saved",saved);b.putString("group",group);b.putBoolean("tools",tools);
+        super.onSaveInstanceState(b);b.putBoolean("keyboardWasVisible",keyboardVisible());b.putString("text",input.getText().toString());b.putString("saved",saved);b.putString("group",group);b.putBoolean("tools",tools);
         b.putInt("anchor",word==null?-1:word.start);b.putInt("picked",picked);b.putInt("cursor",Math.max(0,input.getSelectionEnd()));b.putStringArrayList("undo",new ArrayList<>(undo));
     }
     private void remember(String s){if(undo.size()>=50)undo.removeFirst();undo.addLast(s);}
