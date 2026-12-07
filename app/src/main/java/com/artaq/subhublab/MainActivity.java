@@ -21,6 +21,7 @@ public final class MainActivity extends Activity {
     private final List<TextView> custom=new ArrayList<>();
     private final List<LowerMarkChip> lowerTests=new ArrayList<>();
     private int lowerX=0, lowerGap=4;
+    private boolean mixed=true, alignBaseline=false;
     private TextView xLabel, gapLabel, lowerStatus;
     private float size=30;
     private int pad=0, height=36;
@@ -52,11 +53,12 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        if(state!=null){size=state.getFloat("size",30);pad=state.getInt("pad",0);height=state.getInt("height",36);fontPadding=state.getBoolean("fp",true);single=state.getBoolean("single",false);font=state.getInt("font",0);lowerX=state.getInt("lowerX",0);lowerGap=state.getInt("lowerGap",4);}
+        if(state!=null){size=state.getFloat("size",30);pad=state.getInt("pad",0);height=state.getInt("height",36);fontPadding=state.getBoolean("fp",true);single=state.getBoolean("single",false);font=state.getInt("font",0);lowerX=state.getInt("lowerX",0);lowerGap=state.getInt("lowerGap",4);mixed=state.getBoolean("mixed",true);alignBaseline=state.getBoolean("alignBaseline",false);}
         build();
     }
     @Override protected void onSaveInstanceState(Bundle out){
         out.putFloat("size",size);out.putInt("pad",pad);out.putInt("height",height);
+        out.putBoolean("mixed",mixed);out.putBoolean("alignBaseline",alignBaseline);
         out.putInt("lowerX",lowerX);out.putInt("lowerGap",lowerGap);
         out.putBoolean("fp",fontPadding);out.putBoolean("single",single);out.putInt("font",font);
         super.onSaveInstanceState(out);
@@ -68,7 +70,7 @@ public final class MainActivity extends Activity {
         chips.clear();custom.clear();lowerTests.clear();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xff111922);
         root=vertical();root.setPadding(dp(12),dp(12),dp(12),dp(20));root.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);scroll.addView(root);setContentView(scroll);
-        addLabel(root,"SubHub Lab — مختبر التشكيل",22);
+        addLabel(root,"SubHub Lab 1.2 — مختبر التشكيل",22);
         addLabel(root,"Android TextView حقيقي • دون رسم يدوي • دون اتصال أو اشتراكات",13);
         info=label("",12);root.addView(info);
         LinearLayout controls=vertical();controls.setPadding(dp(10),dp(6),dp(10),dp(8));controls.setBackground(bg(0xff192534,0xff42536a,12));root.addView(controls);
@@ -108,7 +110,12 @@ public final class MainActivity extends Activity {
         gapBar.setOnSeekBarChangeListener(listener(v->{lowerGap=v;refresh();}));
         addLowerComparison();
         lowerStatus=label("",12);root.addView(lowerStatus);
+        CheckBox apply=new CheckBox(this);apply.setText("تطبيق الكسرة الجديدة على صفوف الحركات الثماني");apply.setChecked(mixed);root.addView(apply);
+        apply.setOnCheckedChangeListener((b,c)->{mixed=c;refresh();});
+        CheckBox baseline=new CheckBox(this);baseline.setText("محاذاة الشرطة مع خط النص الأصلي (اختبار إضافي)");baseline.setChecked(alignBaseline);root.addView(baseline);
+        baseline.setOnCheckedChangeListener((b,c)->{alignBaseline=c;refresh();});
         addStrip("مربع — 40 × 40 dp",40,40,false);
+        addStrip("أفقي — 48 × 36 dp",48,36,false);
         addStrip("أفقي — 48 × 32 dp",48,32,false);
         addStrip("ضيق — 28 × 24 dp",28,24,false);
         addStrip("ارتفاع قابل للتعديل — عرض 40 dp",40,height,true);
@@ -133,7 +140,11 @@ public final class MainActivity extends Activity {
         for(int k=0;k<MARKS.length;k++){
             final int at=k;LinearLayout col=vertical();col.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.setMargins(dp(2),0,dp(2),0);r.addView(col,cp);
-            TextView chip=label("ـ"+MARKS[k],30);
+            TextView chip;
+            if(k==2||k==7){
+                LowerMarkChip lower=new LowerMarkChip(k,false);
+                lowerTests.add(lower);chip=lower;
+            }else chip=label("ـ"+MARKS[k],30);
             chip.setContentDescription(NAMES[k]);chip.setGravity(Gravity.CENTER);chip.setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
             chip.setBackground(bg(0xff233448,0xff42536a,8));
             chip.setMinWidth(0);chip.setMinimumWidth(0);chip.setMinHeight(0);chip.setMinimumHeight(0);
@@ -162,7 +173,7 @@ public final class MainActivity extends Activity {
             old.setOnClickListener(v->{if(sample!=null)sample.setText("ب"+MARKS[at]);});
             LinearLayout newCol=vertical();newCol.setGravity(Gravity.CENTER);
             line.addView(newCol,new LinearLayout.LayoutParams(dp(84),-2));
-            LowerMarkChip experiment=new LowerMarkChip(k);
+            LowerMarkChip experiment=new LowerMarkChip(k,true);
             newCol.addView(experiment,new LinearLayout.LayoutParams(dp(48),dp(height)));
             newCol.addView(label("التجربة",11));
             lowerTests.add(experiment);custom.add(experiment);chips.add(experiment);
@@ -174,31 +185,36 @@ public final class MainActivity extends Activity {
     // not invented glyph outlines. Only the original combining mark is inserted.
     private final class LowerMarkChip extends TextView {
         private final String isolated;
+        private final boolean alwaysSeparate;
         private final Rect lineBounds=new Rect(), markBounds=new Rect();
         private final Paint drawInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
-        LowerMarkChip(int kind){
+        LowerMarkChip(int kind,boolean alwaysSeparate){
             super(MainActivity.this);
             isolated=kind==2?"ﹺ":"ﹴ";
-            setText("");
+            this.alwaysSeparate=alwaysSeparate;
+            setText("ـ"+MARKS[kind]);
+            setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
             setContentDescription(NAMES[kind]+" — تجربة");
             setTextColor(0xffe8eff8);
             setGravity(Gravity.CENTER);
             setBackground(bg(0xff233448,0xff42536a,8));
         }
         @Override protected void onDraw(Canvas canvas){
+            if(!alwaysSeparate&&!mixed){super.onDraw(canvas);return;}
             drawInk.set(getPaint());
             drawInk.setColor(getCurrentTextColor());
             drawInk.setTextAlign(Paint.Align.LEFT);
-            if(!drawInk.hasGlyph(isolated))return;
+            if(!drawInk.hasGlyph(isolated)){super.onDraw(canvas);return;}
             String base="ـ";
             drawInk.getTextBounds(base,0,base.length(),lineBounds);
             drawInk.getTextBounds(isolated,0,isolated.length(),markBounds);
-            if(lineBounds.isEmpty()||markBounds.isEmpty())return;
+            if(lineBounds.isEmpty()||markBounds.isEmpty()){super.onDraw(canvas);return;}
             float left=getPaddingLeft()+dp(1), right=getWidth()-getPaddingRight()-dp(1);
             float top=getPaddingTop()+dp(1), bottom=getHeight()-getPaddingBottom()-dp(1);
             float groupH=lineBounds.height()+dp(lowerGap)+markBounds.height();
             float cx=(left+right)/2f;
             float lineTop=(top+bottom-groupH)/2f;
+            if(alignBaseline&&getBaseline()>=0)lineTop=getBaseline()+lineBounds.top;
             float lineY=lineTop-lineBounds.top;
             float markY=lineTop+lineBounds.height()+dp(lowerGap)-markBounds.top;
             canvas.save();
@@ -228,7 +244,7 @@ public final class MainActivity extends Activity {
         if(gapLabel!=null)gapLabel.setText("المسافة أسفل التطويل: "+lowerGap+" dp");
         boolean supported=true;
         for(LowerMarkChip chip:lowerTests){supported &= chip.supportsMark();chip.invalidate();}
-        if(lowerStatus!=null)lowerStatus.setText(supported?"الخط يعلن دعم الشكلين المنفصلين؛ افحص ظهور الحركة فعلياً.":"الخط لا يدعم أحد الشكلين المنفصلين؛ استخدم الأصل للمقارنة.");
+        if(lowerStatus!=null)lowerStatus.setText(supported?"الخط يعلن دعم الشكلين المنفصلين؛ افحص ظهور الحركة فعلياً.":"الخط لا يدعم أحد الشكلين المنفصلين؛ سيظهر النص الأصلي بدلاً منه.");
         for(TextView chip:custom){
             android.view.ViewGroup.LayoutParams p=chip.getLayoutParams();
             if(p.height!=dp(height)){p.height=dp(height);chip.setLayoutParams(p);}
