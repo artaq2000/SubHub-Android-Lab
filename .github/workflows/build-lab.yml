@@ -33,6 +33,10 @@ jobs:
           mkdir -p /tmp/subhub-lab-tests
           javac -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/CenteredMarkGeometry.java tests/CenteredMarkGeometryTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.CenteredMarkGeometryTest
+      - name: Test Arabic letter editing
+        run: |
+          javac -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java tests/ArabicLetterEditTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.ArabicLetterEditTest
       - name: Build test APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4

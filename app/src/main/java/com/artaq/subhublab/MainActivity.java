@@ -112,7 +112,12 @@ public final class MainActivity extends Activity {
         updating=true;bindings.clear();previewChips.clear();originalChips.clear();strips.clear();fixedControls.clear();legacyControls.clear();manualControls.clear();widthStatus=null;
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
-        TextView title=label("SubHub Lab 1.7 — مختبر التشكيل",17);root.addView(title);
+        LinearLayout tabs=row();
+        TextView title=label("مختبر التشكيل 1.8",15);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
+        TextView edit=label("مختبر تحرير النص",13);edit.setGravity(Gravity.CENTER);edit.setBackground(bg(CHIP,EDGE,7));
+        tabs.addView(edit,new LinearLayout.LayoutParams(0,dp(36),1));
+        edit.setOnClickListener(v->startActivity(new android.content.Intent(this,TextLabActivity.class)));
+        root.addView(tabs);
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1f));
