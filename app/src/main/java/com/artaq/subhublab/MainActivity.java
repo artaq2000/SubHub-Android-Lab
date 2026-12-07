@@ -2,252 +2,282 @@ package com.artaq.subhublab;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.graphics.Typeface;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.content.res.Configuration;
-import android.view.Gravity;
-import android.widget.*;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
 
+/** Standalone experiment: no production code, network or permissions. */
 public final class MainActivity extends Activity {
     private static final String[] MARKS={"\u064e","\u064f","\u0650","\u0652","\u0651","\u064b","\u064c","\u064d"};
+    // Isolated presentation forms are display-only, never inserted into text.
+    private static final String[] FORMS={"\ufe76","\ufe78","\ufe7a","\ufe7e","\ufe7c","\ufe70","\ufe72","\ufe74"};
     private static final String[] NAMES={"فتحة","ضمة","كسرة","سكون","شدة","تنوين فتح","تنوين ضم","تنوين كسر"};
-    private final List<TextView> chips=new ArrayList<>();
-    private final List<TextView> custom=new ArrayList<>();
-    private final List<LowerMarkChip> lowerTests=new ArrayList<>();
-    private int lowerX=0, lowerGap=4;
-    private boolean mixed=true, alignBaseline=false;
-    private TextView xLabel, gapLabel, lowerStatus;
-    private float size=30;
-    private int pad=0, height=36;
-    private boolean fontPadding=true, single=false;
-    private TextView sizeLabel, heightLabel, padLabel, sample, info;
-    private int font=0;
-    private LinearLayout root;
+    private static final String BASE="ـ";
+    private static final int INK=0xffe8eff8, BACK=0xff111922, PANEL=0xff192534, CHIP=0xff233448, EDGE=0xff42536a;
+    private static final int[][] GEOMETRY={{40,40},{48,36},{48,32},{28,24},{40,36}};
+    private final List<MarkChip> previewChips=new ArrayList<>();
+    private final List<MarkChip> originalChips=new ArrayList<>();
+    private final List<Binding> bindings=new ArrayList<>();
+    private int markSize=30,lineSize=22,upperGap=4,lowerGap=4,shiftX=0,shiftY=0,pad=0,width=40,height=36;
+    private int mode=2,geometry=4,font=0;
+    private boolean fit=true,compare=true,fontPadding=true,single=false,alignBaseline=false;
+    private String selected="";
+    private TextView status,sample,dimensions,info;
+    private LinearLayout originalGroup;
+    private Spinner geometrySpinner,modeSpinner,fontSpinner;
+    private CheckBox compareBox,fitBox,fpBox,singleBox,baselineBox;
+    private boolean updating;
+
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private float sp(float n){return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,n,getResources().getDisplayMetrics());}
+    private int clamp(int v,int lo,int hi){return Math.max(lo,Math.min(hi,v));}
     private GradientDrawable bg(int color,int border,int radius){
-        GradientDrawable d=new GradientDrawable();
-        d.setColor(color); d.setCornerRadius(dp(radius));
-        d.setStroke(dp(1),border);return d;
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),border);return d;
     }
-    private TextView label(String s,int sp){
-        TextView t=new TextView(this);
-        t.setText(s);t.setTextColor(0xffe8eff8);
-        t.setTextSize(sp);t.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        return t;
+    private TextView label(String value,int size){
+        TextView t=new TextView(this);t.setText(value);t.setTextColor(INK);t.setTextSize(size);
+        t.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);return t;
     }
     private LinearLayout vertical(){
-        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);return l;
     }
     private LinearLayout row(){
-        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);
-        l.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        l.setGravity(Gravity.CENTER_VERTICAL);return l;
     }
-    private void addLabel(LinearLayout parent,String s,int sp){
-        TextView t=label(s,sp);t.setPadding(0,dp(7),0,dp(5));parent.addView(t);
+    private void heading(LinearLayout parent,String s,int size){
+        TextView t=label(s,size);t.setPadding(0,dp(4),0,dp(4));parent.addView(t);
     }
-    @Override public void onCreate(Bundle state){
-        super.onCreate(state);
-        if(state!=null){size=state.getFloat("size",30);pad=state.getInt("pad",0);height=state.getInt("height",36);fontPadding=state.getBoolean("fp",true);single=state.getBoolean("single",false);font=state.getInt("font",0);lowerX=state.getInt("lowerX",0);lowerGap=state.getInt("lowerGap",4);mixed=state.getBoolean("mixed",true);alignBaseline=state.getBoolean("alignBaseline",false);}
+    private Typeface face(){return font==1?Typeface.create("sans-serif",Typeface.NORMAL):font==2?Typeface.SERIF:Typeface.DEFAULT;}
+    private boolean below(int k){return k==2||k==7;}
+    private boolean separate(int k){return mode==2||(mode==1&&below(k));}
+    private int cellW(){return geometry==4?width:GEOMETRY[geometry][0];}
+    private int cellH(){return geometry==4?height:GEOMETRY[geometry][1];}
+
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        SharedPreferences p=getSharedPreferences("lab13",MODE_PRIVATE);
+        markSize=clamp(p.getInt("mark",30),16,48);lineSize=clamp(p.getInt("line",22),0,40);
+        upperGap=clamp(p.getInt("upper",4),0,12);lowerGap=clamp(p.getInt("lower",4),0,12);
+        shiftX=clamp(p.getInt("x",0),-8,8);shiftY=clamp(p.getInt("y",0),-8,8);pad=clamp(p.getInt("pad",0),0,8);
+        width=clamp(p.getInt("width",40),24,60);height=clamp(p.getInt("height",36),24,64);
+        geometry=clamp(p.getInt("geometry",4),0,4);mode=clamp(p.getInt("mode",2),0,2);font=clamp(p.getInt("font",0),0,2);
+        fit=p.getBoolean("fit",true);compare=p.getBoolean("compare",true);fontPadding=p.getBoolean("fp",true);
+        single=p.getBoolean("single",false);alignBaseline=p.getBoolean("baseline",false);
+        selected=p.getString("selected","");
         build();
     }
-    @Override protected void onSaveInstanceState(Bundle out){
-        out.putFloat("size",size);out.putInt("pad",pad);out.putInt("height",height);
-        out.putBoolean("mixed",mixed);out.putBoolean("alignBaseline",alignBaseline);
-        out.putInt("lowerX",lowerX);out.putInt("lowerGap",lowerGap);
-        out.putBoolean("fp",fontPadding);out.putBoolean("single",single);out.putInt("font",font);
-        super.onSaveInstanceState(out);
+    private void save(){
+        getSharedPreferences("lab13",MODE_PRIVATE).edit()
+            .putInt("mark",markSize).putInt("line",lineSize).putInt("upper",upperGap).putInt("lower",lowerGap)
+            .putInt("x",shiftX).putInt("y",shiftY).putInt("pad",pad).putInt("width",width).putInt("height",height)
+            .putInt("geometry",geometry).putInt("mode",mode).putInt("font",font).putBoolean("fit",fit)
+            .putBoolean("compare",compare).putBoolean("fp",fontPadding).putBoolean("single",single)
+            .putBoolean("baseline",alignBaseline).putString("selected",selected).apply();
     }
-    @Override public void onConfigurationChanged(Configuration cfg){
-        super.onConfigurationChanged(cfg); refresh();
-    }
+    @Override protected void onPause(){save();super.onPause();}
+    @Override public void onConfigurationChanged(Configuration cfg){super.onConfigurationChanged(cfg);build();}
+
     private void build(){
-        chips.clear();custom.clear();lowerTests.clear();
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xff111922);
-        root=vertical();root.setPadding(dp(12),dp(12),dp(12),dp(20));root.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);scroll.addView(root);setContentView(scroll);
-        addLabel(root,"SubHub Lab 1.2 — مختبر التشكيل",22);
-        addLabel(root,"Android TextView حقيقي • دون رسم يدوي • دون اتصال أو اشتراكات",13);
-        info=label("",12);root.addView(info);
-        LinearLayout controls=vertical();controls.setPadding(dp(10),dp(6),dp(10),dp(8));controls.setBackground(bg(0xff192534,0xff42536a,12));root.addView(controls);
-        sizeLabel=label("",16);controls.addView(sizeLabel);
-        SeekBar sizeBar=new SeekBar(this);sizeBar.setMax(24);sizeBar.setProgress(Math.round(size)-16);controls.addView(sizeBar);
-        LinearLayout presets=row();controls.addView(presets);
-        for(int n:new int[]{18,22,26,30,34,40}){
-            TextView b=label(""+n,14);b.setGravity(Gravity.CENTER);b.setBackground(bg(0xff233448,0xff42536a,6));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(34),1);p.setMargins(dp(2),0,dp(2),0);presets.addView(b,p);
-            b.setOnClickListener(v->sizeBar.setProgress(n-16));
-        }
-        sizeBar.setOnSeekBarChangeListener(listener(v->{size=v+16;refresh();}));
-        heightLabel=label("",15);controls.addView(heightLabel);
-        SeekBar hBar=new SeekBar(this);hBar.setMax(44);hBar.setProgress(height-24);controls.addView(hBar);
-        hBar.setOnSeekBarChangeListener(listener(v->{height=v+24;refresh();}));
-        padLabel=label("",15);controls.addView(padLabel);
-        SeekBar pBar=new SeekBar(this);pBar.setMax(8);pBar.setProgress(pad);controls.addView(pBar);
-        pBar.setOnSeekBarChangeListener(listener(v->{pad=v;refresh();}));
-        CheckBox fp=new CheckBox(this);fp.setText("حشوة الخط IncludeFontPadding");fp.setChecked(fontPadding);controls.addView(fp);
-        fp.setOnCheckedChangeListener((b,c)->{fontPadding=c;refresh();});
-        CheckBox sl=new CheckBox(this);sl.setText("سطر واحد SingleLine");sl.setChecked(single);controls.addView(sl);
-        sl.setOnCheckedChangeListener((b,c)->{single=c;refresh();});
-        Spinner fonts=new Spinner(this);
-        ArrayAdapter<String> ad=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"خط النظام الافتراضي","sans-serif","serif"});
-        fonts.setAdapter(ad);fonts.setSelection(font);controls.addView(fonts);
-        fonts.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int pos,long id){font=pos;refresh();}
-            public void onNothingSelected(android.widget.AdapterView<?> p){}
-        });
-        addLabel(root,"مقارنة الكسرة وتنوين الكسر — تجربة جديدة",17);
-        addLabel(root,"الأصل: النص القديم. التجربة: تطويل وحركة طباعية منفصلة، دون مسارات أو رسم يدوي. جرّب المسافة والمحاذاة.",12);
-        xLabel=label("",14);root.addView(xLabel);
-        SeekBar xBar=new SeekBar(this);xBar.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);xBar.setMax(16);xBar.setProgress(lowerX+8);root.addView(xBar);
-        xBar.setOnSeekBarChangeListener(listener(v->{lowerX=v-8;refresh();}));
-        gapLabel=label("",14);root.addView(gapLabel);
-        SeekBar gapBar=new SeekBar(this);gapBar.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);gapBar.setMax(12);gapBar.setProgress(lowerGap);root.addView(gapBar);
-        gapBar.setOnSeekBarChangeListener(listener(v->{lowerGap=v;refresh();}));
-        addLowerComparison();
-        lowerStatus=label("",12);root.addView(lowerStatus);
-        CheckBox apply=new CheckBox(this);apply.setText("تطبيق الكسرة الجديدة على صفوف الحركات الثماني");apply.setChecked(mixed);root.addView(apply);
-        apply.setOnCheckedChangeListener((b,c)->{mixed=c;refresh();});
-        CheckBox baseline=new CheckBox(this);baseline.setText("محاذاة الشرطة مع خط النص الأصلي (اختبار إضافي)");baseline.setChecked(alignBaseline);root.addView(baseline);
-        baseline.setOnCheckedChangeListener((b,c)->{alignBaseline=c;refresh();});
-        addStrip("مربع — 40 × 40 dp",40,40,false);
-        addStrip("أفقي — 48 × 36 dp",48,36,false);
-        addStrip("أفقي — 48 × 32 dp",48,32,false);
-        addStrip("ضيق — 28 × 24 dp",28,24,false);
-        addStrip("ارتفاع قابل للتعديل — عرض 40 dp",40,height,true);
-        addLabel(root,"اختبار إدراج الحركة: المس أي زر",15);
-        sample=label("ب",30);sample.setGravity(Gravity.CENTER);
-        sample.setBackground(bg(0xff233448,0xff42536a,8));root.addView(sample,new LinearLayout.LayoutParams(-1,dp(64)));
-        addLabel(root,"المقاسات بوحدات Android sp و dp. يمكن تمرير صف الأزرار أفقياً. لا يتم تعديل أي ترجمة أو ملف.",12);
-        refresh();
+        updating=true;bindings.clear();previewChips.clear();originalChips.clear();
+        LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
+        setContentView(root);
+        TextView title=label("SubHub Lab 1.3 — مختبر التشكيل",17);root.addView(title);
+        boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
+        LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
+        root.addView(body,new LinearLayout.LayoutParams(-1,0,1f));
+        // Preview remains outside the scrolling controls in both orientations.
+        LinearLayout preview=vertical();preview.setPadding(dp(5),dp(4),dp(5),dp(4));preview.setBackground(bg(PANEL,EDGE,9));
+        ScrollView previewScroll=new ScrollView(this);previewScroll.setFillViewport(false);previewScroll.addView(preview);
+        if(landscape)body.addView(previewScroll,new LinearLayout.LayoutParams(0,-1,1.15f));
+        else body.addView(previewScroll,new LinearLayout.LayoutParams(-1,-2));
+        dimensions=label("",12);preview.addView(dimensions);
+        heading(preview,"التجربة — النتيجة مباشرة",13);
+        addStrip(preview,false);
+        originalGroup=vertical();preview.addView(originalGroup);
+        heading(originalGroup,"الأصل — النص المتصل للمقارنة",12);addStrip(originalGroup,true);
+        LinearLayout sampleRow=row();preview.addView(sampleRow);
+        TextView hint=label("إدراج الحركة: المس أي زر",11);sampleRow.addView(hint,new LinearLayout.LayoutParams(0,dp(32),1));
+        sample=label("ب"+selected,25);sample.setGravity(Gravity.CENTER);sampleRow.addView(sample,new LinearLayout.LayoutParams(dp(70),dp(40)));
+        status=label("",11);preview.addView(status);
+
+        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);
+        if(landscape)body.addView(sc,new LinearLayout.LayoutParams(0,-1,1f));
+        else body.addView(sc,new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout controls=vertical();controls.setPadding(dp(5),dp(3),dp(5),dp(6));sc.addView(controls);
+        heading(controls,"التحكم المباشر",15);
+        modeSpinner=spinner(controls,new String[]{"الأصل: نص واحد","فصل الكسرة وتنوين الكسر فقط","فصل الحركات الثماني عن الشرطة"},mode,v->{mode=v;refresh();});
+        geometrySpinner=spinner(controls,new String[]{"مربع 40 × 40 dp","أفقي 48 × 36 dp","أفقي 48 × 32 dp","ضيق 28 × 24 dp","مقاس قابل للتعديل"},geometry,v->{geometry=v;refresh();});
+        slider(controls,"حجم التشكيل", "sp",16,48,()->markSize,v->markSize=v);
+        slider(controls,"حجم الشرطة (0 = إخفاء)", "sp",0,40,()->lineSize,v->lineSize=v);
+        slider(controls,"المسافة فوق الشرطة", "dp",0,12,()->upperGap,v->upperGap=v);
+        slider(controls,"المسافة تحت الشرطة", "dp",0,12,()->lowerGap,v->lowerGap=v);
+        slider(controls,"إزاحة الحركة (− يسار / + يمين)","dp",-8,8,()->shiftX,v->shiftX=v);
+        slider(controls,"إزاحة المجموعة (− أعلى / + أسفل)","dp",-8,8,()->shiftY,v->shiftY=v);
+        slider(controls,"عرض الزر المتغير","dp",24,60,()->width,v->{width=v;geometry=4;});
+        slider(controls,"ارتفاع الزر المتغير","dp",24,64,()->height,v->{height=v;geometry=4;});
+        slider(controls,"الحشوة العمودية","dp",0,8,()->pad,v->pad=v);
+        fitBox=check(controls,"ملاءمة تلقائية عند ضيق الزر",fit,v->{fit=v;refresh();});
+        compareBox=check(controls,"إظهار صف المقارنة القديم",compare,v->{compare=v;refresh();});
+        heading(controls,"خيارات الخط والطريقة القديمة",13);
+        fpBox=check(controls,"حشوة الخط IncludeFontPadding",fontPadding,v->{fontPadding=v;refresh();});
+        singleBox=check(controls,"سطر واحد SingleLine",single,v->{single=v;refresh();});
+        baselineBox=check(controls,"محاذاة الشرطة مع النص (وضع الكسرة فقط)",alignBaseline,v->{alignBaseline=v;refresh();});
+        fontSpinner=spinner(controls,new String[]{"خط النظام الافتراضي","sans-serif","serif"},font,v->{font=v;refresh();});
+        TextView reset=label("استعادة الإعدادات الافتراضية",14);reset.setGravity(Gravity.CENTER);
+        reset.setBackground(bg(CHIP,EDGE,6));controls.addView(reset,new LinearLayout.LayoutParams(-1,dp(40)));
+        reset.setOnClickListener(v->{markSize=30;lineSize=22;upperGap=lowerGap=4;shiftX=shiftY=pad=0;width=40;height=36;
+            mode=2;geometry=4;font=0;fit=compare=fontPadding=true;single=alignBaseline=false;selected="";build();save();});
+        info=label("",11);controls.addView(info);
+        updating=false;refresh();
     }
-    private interface Change {void apply(int v);}
-    private SeekBar.OnSeekBarChangeListener listener(Change c){
-        return new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar b,int v,boolean user){c.apply(v);}
+    private interface IntValue{int get();}
+    private interface IntChange{void set(int v);}
+    private interface BoolChange{void set(boolean v);}
+    private static final class Binding{
+        final TextView label;final SeekBar seek;final String name,unit;final int min;final IntValue read;
+        Binding(TextView l,SeekBar s,String n,String u,int m,IntValue r){label=l;seek=s;name=n;unit=u;min=m;read=r;}
+    }
+    private void slider(LinearLayout parent,String name,String unit,int min,int max,IntValue read,IntChange action){
+        LinearLayout r=row();parent.addView(r,new LinearLayout.LayoutParams(-1,dp(37)));
+        TextView t=label("",12);r.addView(t,new LinearLayout.LayoutParams(0,-1,1.2f));
+        SeekBar s=new SeekBar(this);s.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);s.setMax(max-min);s.setProgress(read.get()-min);
+        r.addView(s,new LinearLayout.LayoutParams(0,-1,1f));
+        bindings.add(new Binding(t,s,name,unit,min,read));
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int n,boolean user){if(!updating&&user){action.set(n+min);refresh();}}
             public void onStartTrackingTouch(SeekBar b){}
-            public void onStopTrackingTouch(SeekBar b){}
-        };
+            public void onStopTrackingTouch(SeekBar b){save();}
+        });
     }
-    private void addStrip(String title,int w,int h,boolean adjustable){
-        addLabel(root,title,15);
-        HorizontalScrollView sc=new HorizontalScrollView(this);sc.setHorizontalScrollBarEnabled(true);sc.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
-        LinearLayout r=row();sc.addView(r);root.addView(sc);
-        for(int k=0;k<MARKS.length;k++){
-            final int at=k;LinearLayout col=vertical();col.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.setMargins(dp(2),0,dp(2),0);r.addView(col,cp);
-            TextView chip;
-            if(k==2||k==7){
-                LowerMarkChip lower=new LowerMarkChip(k,false);
-                lowerTests.add(lower);chip=lower;
-            }else chip=label("ـ"+MARKS[k],30);
-            chip.setContentDescription(NAMES[k]);chip.setGravity(Gravity.CENTER);chip.setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
-            chip.setBackground(bg(0xff233448,0xff42536a,8));
-            chip.setMinWidth(0);chip.setMinimumWidth(0);chip.setMinHeight(0);chip.setMinimumHeight(0);
-            chip.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
-            col.addView(chip,new LinearLayout.LayoutParams(dp(w),dp(h)));
-            chip.setOnClickListener(v->{if(sample!=null)sample.setText("ب"+MARKS[at]);});
-            chips.add(chip);if(adjustable)custom.add(chip);
-            TextView name=label(NAMES[k],9);name.setGravity(Gravity.CENTER);
-            col.addView(name,new LinearLayout.LayoutParams(-2,dp(23)));
-        }
+    private Spinner spinner(LinearLayout parent,String[] names,int value,IntChange action){
+        Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);s.setSelection(value);parent.addView(s,new LinearLayout.LayoutParams(-1,dp(42)));
+        s.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> p,View v,int n,long id){
+                if(updating||s!=modeSpinner&&s!=geometrySpinner&&s!=fontSpinner)return;
+                if(s==modeSpinner&&mode==n||s==geometrySpinner&&geometry==n||s==fontSpinner&&font==n)return;
+                action.set(n);save();
+            }
+            public void onNothingSelected(AdapterView<?> p){}
+        });return s;
     }
-    private void addLowerComparison(){
-        for(int k:new int[]{2,7}){
+    private CheckBox check(LinearLayout parent,String text,boolean value,BoolChange action){
+        CheckBox c=new CheckBox(this);c.setText(text);c.setTextSize(12);c.setChecked(value);parent.addView(c);
+        c.setOnCheckedChangeListener((b,v)->{if(!updating){action.set(v);save();}});return c;
+    }
+    private void addStrip(LinearLayout parent,boolean original){
+        HorizontalScrollView sc=new HorizontalScrollView(this);sc.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);sc.setHorizontalScrollBarEnabled(false);
+        LinearLayout r=row();sc.addView(r,new HorizontalScrollView.LayoutParams(-2,-2));parent.addView(sc);
+        for(int k=0;k<8;k++){
             final int at=k;
-            LinearLayout line=row();root.addView(line);
-            TextView name=label(NAMES[k],13);
-            line.addView(name,new LinearLayout.LayoutParams(0,dp(42),1));
-            LinearLayout oldCol=vertical();oldCol.setGravity(Gravity.CENTER);
-            line.addView(oldCol,new LinearLayout.LayoutParams(dp(84),-2));
-            TextView old=label("ـ"+MARKS[k],30);old.setGravity(Gravity.CENTER);
-            old.setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
-            old.setBackground(bg(0xff233448,0xff42536a,8));
-            old.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
-            oldCol.addView(old,new LinearLayout.LayoutParams(dp(48),dp(height)));
-            oldCol.addView(label("الأصل",11));chips.add(old);custom.add(old);
-            old.setOnClickListener(v->{if(sample!=null)sample.setText("ب"+MARKS[at]);});
-            LinearLayout newCol=vertical();newCol.setGravity(Gravity.CENTER);
-            line.addView(newCol,new LinearLayout.LayoutParams(dp(84),-2));
-            LowerMarkChip experiment=new LowerMarkChip(k,true);
-            newCol.addView(experiment,new LinearLayout.LayoutParams(dp(48),dp(height)));
-            newCol.addView(label("التجربة",11));
-            lowerTests.add(experiment);custom.add(experiment);chips.add(experiment);
-            experiment.setOnClickListener(v->{if(sample!=null)sample.setText("ب"+MARKS[at]);});
+            MarkChip c=new MarkChip(k,original);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(cellW()),dp(cellH()));p.setMargins(dp(1),0,dp(1),0);
+            r.addView(c,p);(original?originalChips:previewChips).add(c);
+            c.setOnClickListener(v->{selected=MARKS[at];sample.setText("ب"+selected);save();});
         }
     }
 
-    // Experimental display only: both components are native font text,
-    // not invented glyph outlines. Only the original combining mark is inserted.
-    private final class LowerMarkChip extends TextView {
-        private final String isolated;
-        private final boolean alwaysSeparate;
-        private final Rect lineBounds=new Rect(), markBounds=new Rect();
-        private final Paint drawInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
-        LowerMarkChip(int kind,boolean alwaysSeparate){
-            super(MainActivity.this);
-            isolated=kind==2?"ﹺ":"ﹴ";
-            this.alwaysSeparate=alwaysSeparate;
-            setText("ـ"+MARKS[kind]);
-            setTextDirection(android.view.View.TEXT_DIRECTION_RTL);
-            setContentDescription(NAMES[kind]+" — تجربة");
-            setTextColor(0xffe8eff8);
-            setGravity(Gravity.CENTER);
-            setBackground(bg(0xff233448,0xff42536a,8));
+    // The group uses font text only. Each of the two text sizes is independent.
+    // A single fitted scale is computed from all eight glyphs, preserving common line alignment.
+    private final class MarkChip extends TextView{
+        final int kind;final boolean original;
+        final Paint lineInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        final Paint markInk=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        final Rect lineBounds=new Rect(), markBounds=new Rect(), scratch=new Rect();
+        MarkChip(int k,boolean original){
+            super(MainActivity.this);kind=k;this.original=original;
+            setText(BASE+MARKS[k]);setTextColor(INK);setGravity(Gravity.CENTER);
+            setTextDirection(View.TEXT_DIRECTION_RTL);setContentDescription(NAMES[k]+(original?" — الأصل":" — التجربة"));
+            setBackground(bg(CHIP,EDGE,7));setMinWidth(0);setMinimumWidth(0);setMinHeight(0);setMinimumHeight(0);
+            setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
         }
-        @Override protected void onDraw(Canvas canvas){
-            if(!alwaysSeparate&&!mixed){super.onDraw(canvas);return;}
-            drawInk.set(getPaint());
-            drawInk.setColor(getCurrentTextColor());
-            drawInk.setTextAlign(Paint.Align.LEFT);
-            if(!drawInk.hasGlyph(isolated)){super.onDraw(canvas);return;}
-            String base="ـ";
-            drawInk.getTextBounds(base,0,base.length(),lineBounds);
-            drawInk.getTextBounds(isolated,0,isolated.length(),markBounds);
-            if(lineBounds.isEmpty()||markBounds.isEmpty()){super.onDraw(canvas);return;}
-            float left=getPaddingLeft()+dp(1), right=getWidth()-getPaddingRight()-dp(1);
-            float top=getPaddingTop()+dp(1), bottom=getHeight()-getPaddingBottom()-dp(1);
-            float groupH=lineBounds.height()+dp(lowerGap)+markBounds.height();
-            float cx=(left+right)/2f;
-            float lineTop=(top+bottom-groupH)/2f;
-            if(alignBaseline&&getBaseline()>=0)lineTop=getBaseline()+lineBounds.top;
-            float lineY=lineTop-lineBounds.top;
-            float markY=lineTop+lineBounds.height()+dp(lowerGap)-markBounds.top;
-            canvas.save();
-            canvas.clipRect(left,top,right,bottom);
-            canvas.drawText(base,cx-lineBounds.exactCenterX(),lineY,drawInk);
-            canvas.drawText(isolated,cx+dp(lowerX)-markBounds.exactCenterX(),markY,drawInk);
-            canvas.restore();
+        boolean canSeparate(){return getPaint().hasGlyph(FORMS[kind]);}
+        void update(){
+            setTypeface(face(),Typeface.NORMAL);setTextSize(TypedValue.COMPLEX_UNIT_SP,markSize);
+            setSingleLine(single);setMaxLines(1);setHorizontallyScrolling(false);setIncludeFontPadding(fontPadding);
+            setEllipsize(null);setPadding(0,dp(pad),0,dp(pad));
+            ViewGroup.LayoutParams p=getLayoutParams();
+            if(p.width!=dp(cellW())||p.height!=dp(cellH())){p.width=dp(cellW());p.height=dp(cellH());setLayoutParams(p);}
+            invalidate();
         }
-        boolean supportsMark(){return getPaint().hasGlyph(isolated);}
+        @Override protected void onDraw(Canvas c){
+            if(original||!separate(kind)||!canSeparate()){super.onDraw(c);return;}
+            markInk.set(getPaint());markInk.setColor(getCurrentTextColor());markInk.setTextAlign(Paint.Align.LEFT);
+            lineInk.set(markInk);lineInk.setTextSize(sp(Math.max(1,lineSize)));
+            String form=FORMS[kind];markInk.getTextBounds(form,0,form.length(),markBounds);
+            if(markBounds.isEmpty()){super.onDraw(c);return;}
+            lineInk.getTextBounds(BASE,0,BASE.length(),lineBounds);
+            if(lineSize>0&&lineBounds.isEmpty()){super.onDraw(c);return;}
+            float left=getPaddingLeft()+dp(1),right=getWidth()-getPaddingRight()-dp(1);
+            float top=getPaddingTop()+dp(1),bottom=getHeight()-getPaddingBottom()-dp(1);
+            if(right<=left||bottom<=top)return;
+            float cx=(left+right)/2f,cy=(top+bottom)/2f;
+            float up=0,down=0,maxMarkW=0;
+            for(int k=0;k<8;k++){
+                if(!separate(k)||!markInk.hasGlyph(FORMS[k]))continue;
+                markInk.getTextBounds(FORMS[k],0,FORMS[k].length(),scratch);
+                if(scratch.isEmpty())continue;
+                maxMarkW=Math.max(maxMarkW,scratch.width());
+                if(below(k))down=Math.max(down,scratch.height());else up=Math.max(up,scratch.height());
+            }
+            float baseH=lineSize>0?lineBounds.height():0;
+            float upper=up>0?up+dp(upperGap):0,lower=down>0?down+dp(lowerGap):0;
+            float groupH=upper+baseH+lower,groupW=Math.max(lineSize>0?lineBounds.width():0,maxMarkW+2f*Math.abs(dp(shiftX)));
+            float scale=1f;
+            if(fit&&groupH>0&&groupW>0){
+                scale=Math.min(1f,Math.min((bottom-top)/groupH,(right-left)/groupW));
+                if(!(scale>0f))return;
+            }
+            float move=dp(shiftY);
+            if(fit){float space=Math.max(0,(bottom-top-groupH*scale)/2f);move=Math.max(-space,Math.min(space,move));}
+            float anchor=cy+(upper-lower)/2f*scale+move;
+            if(mode==1&&alignBaseline&&getBaseline()>=0&&lineSize>0){
+                float wanted=getBaseline()+lineBounds.exactCenterY()*scale+move;
+                if(fit){
+                    float min=top+(upper+baseH/2f)*scale,max=bottom-(lower+baseH/2f)*scale;
+                    if(min<=max)wanted=Math.max(min,Math.min(max,wanted));
+                }
+                anchor=wanted;
+            }
+            // No manual glyph shapes and no bitmap layers. Draw the two text glyphs once.
+            c.save();c.clipRect(left,top,right,bottom);c.translate(cx,anchor);c.scale(scale,scale);
+            if(lineSize>0)c.drawText(BASE,-lineBounds.exactCenterX(),-lineBounds.exactCenterY(),lineInk);
+            float markTop=below(kind)?baseH/2f+dp(lowerGap):-baseH/2f-dp(upperGap)-markBounds.height();
+            c.drawText(form,dp(shiftX)-markBounds.exactCenterX(),markTop-markBounds.top,markInk);
+            c.restore();
+        }
     }
-
     private void refresh(){
-        if(sizeLabel==null||heightLabel==null||padLabel==null)return;
-        sizeLabel.setText("حجم التشكيل: "+Math.round(size)+" sp");
-        heightLabel.setText("ارتفاع الزر القابل للتعديل: "+height+" dp");
-        padLabel.setText("الحشوة العمودية: "+pad+" dp");
-        if(info!=null)info.setText("Android "+android.os.Build.VERSION.RELEASE+" • كثافة "+getResources().getDisplayMetrics().densityDpi+" dpi • تكبير الخط "+getResources().getConfiguration().fontScale);
-        Typeface face=font==1?Typeface.create("sans-serif",Typeface.NORMAL):font==2?Typeface.SERIF:Typeface.DEFAULT;
-        for(TextView chip:chips){
-            chip.setTypeface(face,Typeface.NORMAL);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);
-            chip.setSingleLine(single);chip.setMaxLines(1);chip.setHorizontallyScrolling(false);
-            chip.setIncludeFontPadding(fontPadding);chip.setEllipsize(null);
-            chip.setPadding(0,dp(pad),0,dp(pad));
-        }
-        if(xLabel!=null)xLabel.setText("المحاذاة الأفقية: "+lowerX+" dp (− يسار / + يمين)");
-        if(gapLabel!=null)gapLabel.setText("المسافة أسفل التطويل: "+lowerGap+" dp");
-        boolean supported=true;
-        for(LowerMarkChip chip:lowerTests){supported &= chip.supportsMark();chip.invalidate();}
-        if(lowerStatus!=null)lowerStatus.setText(supported?"الخط يعلن دعم الشكلين المنفصلين؛ افحص ظهور الحركة فعلياً.":"الخط لا يدعم أحد الشكلين المنفصلين؛ سيظهر النص الأصلي بدلاً منه.");
-        for(TextView chip:custom){
-            android.view.ViewGroup.LayoutParams p=chip.getLayoutParams();
-            if(p.height!=dp(height)){p.height=dp(height);chip.setLayoutParams(p);}
-        }
+        if(status==null||dimensions==null||sample==null)return;
+        updating=true;
+        for(Binding b:bindings){int n=b.read.get();b.label.setText(b.name+": "+n+" "+b.unit);if(b.seek.getProgress()!=n-b.min)b.seek.setProgress(n-b.min);}
+        if(modeSpinner.getSelectedItemPosition()!=mode)modeSpinner.setSelection(mode);
+        if(geometrySpinner.getSelectedItemPosition()!=geometry)geometrySpinner.setSelection(geometry);
+        if(fontSpinner.getSelectedItemPosition()!=font)fontSpinner.setSelection(font);
+        baselineBox.setEnabled(mode==1);originalGroup.setVisibility(compare?View.VISIBLE:View.GONE);
+        dimensions.setText(cellW()+" × "+cellH()+" dp  •  التشكيل "+markSize+" sp  •  الشرطة "+lineSize+" sp");
+        int missing=0,active=0;
+        for(MarkChip chip:previewChips){chip.update();if(separate(chip.kind)){active++;if(!chip.canSeparate())missing++;}}
+        for(MarkChip chip:originalChips)chip.update();
+        sample.setText("ب"+selected);
+        status.setText(mode==0?"النص الأصلي: حجما الشرطة والحركة مرتبطان.":
+            "الأشكال المنفصلة المدعومة: "+(active-missing)+"/"+active+
+            (missing>0?" • غير المدعوم يعرض النص الأصلي.":"")+
+            (fit?" • الملاءمة قد تصغّر المجموعة إذا ضاق الزر.":" • عرض بالحجم المختار دون ملاءمة."));
+        info.setText("Android "+android.os.Build.VERSION.RELEASE+" • "+getResources().getDisplayMetrics().densityDpi+
+            " dpi • تكبير الخط "+getResources().getConfiguration().fontScale+" • لا يوجد اتصال أو تعديل لملفات الترجمة.");
+        updating=false;
     }
 }
