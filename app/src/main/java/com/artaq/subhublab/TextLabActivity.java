@@ -21,7 +21,7 @@ public final class TextLabActivity extends Activity {
     private EditText input;
     private LinearLayout header,stripSlot,editor,letterLine;
     private TextView status;
-    private boolean autoKeyboard,pendingKeyboard;
+    private boolean autoKeyboard,pendingKeyboard,wasCompact;
     private int keyboardGeneration;
     private ScrollView page;
     private LinearLayout root,nav,keyboardOptions;
@@ -112,6 +112,7 @@ public final class TextLabActivity extends Activity {
         windowObserver=this::reflowForKeyboard;
         page.getViewTreeObserver().addOnGlobalLayoutListener(windowObserver);
         pendingKeyboard=autoKeyboard&&(state==null||state.getBoolean("keyboardWasVisible",false));
+        if(pendingKeyboard&&hasWindowFocus()){pendingKeyboard=false;requestKeyboard(false);}
         page.post(this::reflowForKeyboard);
     }
     private String keyboardKey(){return (landscape?"landscape_":"portrait_")+"auto_keyboard";}
@@ -133,7 +134,13 @@ public final class TextLabActivity extends Activity {
         // In normal landscape there is no vertical scrolling inside the editor.
         int top=compact?0:dp(4);LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)stage.getLayoutParams();
         if(p.topMargin!=top){p.topMargin=top;stage.setLayoutParams(p);}
-        if(compact&&page.getScrollY()!=0)page.scrollTo(0,0);
+        if(landscape){
+            int available=Math.max(dp(79),page.getHeight()-root.getPaddingTop()-root.getPaddingBottom()-editor.getPaddingTop()-editor.getPaddingBottom());
+            int h=Math.min(dp(88),available);
+            if(input.getLayoutParams().height!=h){input.getLayoutParams().height=h;input.requestLayout();}
+        }
+        if(compact&&!wasCompact)page.scrollTo(0,0);
+        wasCompact=compact;
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
