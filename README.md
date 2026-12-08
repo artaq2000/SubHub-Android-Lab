@@ -11,3 +11,7 @@ Package: `com.artaq.subhublab`. No Android permissions are requested.
 ## Build
 
 Open Actions → Build Android Lab APK → Run workflow on main. Download the SubHub-Lab-APK artifact, unzip and install app-debug.apk. This is a debug APK for testing only. A new runner may use a different debug signing key; uninstall the lab if Android refuses a later update. Never uninstall production SubHub for this purpose.
+
+## Unified editor experiment (1.12)
+
+A separate screen reuses the public lab's native text and letter editor. Tap the mock video caption or a sample subtitle row to open the same editor. Test word selection, local sample dictionary variants, editing, deletion, symbols, music, ordering, and rotation. Sample cues are in-memory/instance state, not production projects. The original three experiments remain available. No production source is copied into this public repository.

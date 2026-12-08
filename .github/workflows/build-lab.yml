@@ -37,6 +37,10 @@ jobs:
         run: |
           javac -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java tests/ArabicLetterEditTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.ArabicLetterEditTest
+      - name: Test unified sample word operations
+        run: |
+          javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java app/src/main/java/com/artaq/subhublab/UnifiedLabText.java tests/UnifiedLabTextTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.UnifiedLabTextTest
       - name: Test bidirectional WebView sample in Chromium
         run: |
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"

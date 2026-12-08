@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
         LinearLayout tabs=row();
-        TextView title=label("التشكيل 1.11",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
+        TextView title=label("التشكيل 1.12",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
         TextView edit=label("تحرير النص",13);edit.setGravity(Gravity.CENTER);edit.setBackground(bg(CHIP,EDGE,7));
         tabs.addView(edit,new LinearLayout.LayoutParams(0,dp(36),1));
         edit.setOnClickListener(v->startActivity(new android.content.Intent(this,TextLabActivity.class)));
@@ -121,6 +121,9 @@ public final class MainActivity extends Activity {
         tabs.addView(direction,new LinearLayout.LayoutParams(0,dp(36),1));
         direction.setOnClickListener(v->startActivity(new android.content.Intent(this,DirectionLabActivity.class)));
         root.addView(tabs);
+        TextView unified=label("المحرر الموحد — تجربة جديدة",13);unified.setGravity(Gravity.CENTER);unified.setBackground(bg(CHIP,EDGE,7));
+        root.addView(unified,new LinearLayout.LayoutParams(-1,dp(36)));
+        unified.setOnClickListener(v->startActivity(new android.content.Intent(this,UnifiedTextLabActivity.class)));
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1f));
