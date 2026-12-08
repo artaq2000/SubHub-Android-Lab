@@ -18,15 +18,14 @@ import java.util.*;
 
 public final class NamesLabActivity extends Activity {
     private static final int BACK=0xff111922,PANEL=0xff192737,CHIP=0xff233448,EDGE=0xff42536a,INK=0xffe8eff8,ACTIVE=0xff176534,ACCENT=0xff83cbd3,GREEN=0xff69f08b,RED=0xffff8585;
-    private static final String[] STYLE_LABELS={"إبقاء العلامات","(أقواس)","\"تنصيص\"","«تنصيص عربي»","دون علامات"};
+    private static final String[] STYLE_LABELS={"إبقاء","( )","\" \"","« »","دون"};
     private String[] cues=NamesLabModel.SAMPLE.clone(),previous;
     private String selected;
     private int style=1,reviewIndex=-1;
-    private LinearLayout root,items,plainPreview,styleRow;
+    private LinearLayout root,items;
     private EditText target;
-    private CheckBox plain;
-    private TextView summary,undo,allFilter,similarFilter;
-    private boolean similarOnly=false,expanded=false,ready=false;
+    private TextView summary,undo,allFilter,similarFilter,adoptedLabel;
+    private boolean similarOnly=true,expanded=false,ready=false;
     private Dialog reviewDialog;
 
     int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -38,9 +37,9 @@ public final class NamesLabActivity extends Activity {
     void fill(LinearLayout r,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(2),dp(2),dp(2),dp(2));r.addView(v,p);}
     void addCard(LinearLayout parent,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(5);parent.addView(v,p);}
     void mark(TextView v,boolean active){v.setBackground(bg(active?ACTIVE:CHIP,active?GREEN:EDGE));v.setTextColor(active?Color.WHITE:INK);v.setSelected(active);}
-    boolean supportsPlain(){return style>=1&&style<=3;}
-    String adopted(){return target.getText().toString().trim();}
-    Set<String> selection(){return selected==null?Collections.emptySet():Collections.singleton(selected);}
+    String adopted(){return NamesLabModel.targetName(target.getText().toString());}
+    boolean plainSelected(){return selected!=null&&NamesLabModel.candidate(selected);}
+    Set<String> selection(){return selected==null||plainSelected()?Collections.emptySet():Collections.singleton(selected);}
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -48,47 +47,31 @@ public final class NamesLabActivity extends Activity {
             String[] old=b.getStringArray("cues");if(old!=null)cues=old;previous=b.getStringArray("previous");
             selected=b.getString("singleSelection");ArrayList<String> legacy=b.getStringArrayList("selected");
             if(selected==null&&legacy!=null&&legacy.size()==1)selected=legacy.get(0);
-            similarOnly=b.getBoolean("similar");expanded=b.getBoolean("expanded");style=Math.max(0,Math.min(4,b.getInt("style",1)));
+            similarOnly=b.getBoolean("similar",true);expanded=b.getBoolean("expanded");style=Math.max(0,Math.min(4,b.getInt("style",1)));
             reviewIndex=b.getInt("reviewIndex",-1);
         }
         ScrollView page=new ScrollView(this);root=column();root.setPadding(dp(8),dp(6),dp(8),dp(8));root.setBackgroundColor(BACK);page.setFillViewport(true);page.addView(root);setContentView(page);
         LinearLayout top=row();TextView heading=text("فحص الأسماء — 1.14",16);heading.setTextColor(ACCENT);fill(top,heading);fill(top,button("رجوع",this::finish));root.addView(top);
-        root.addView(text("الأسماء المحتملة بين الأقواس والتنصيص؛ التشابه ليس خطأً مؤكداً.",13));
-        target=new EditText(this);target.setSingleLine(true);target.setTextColor(INK);target.setHintTextColor(ACCENT);target.setHint("الاسم المعتمد");target.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        root.addView(text("١ — الاسم الصحيح",14));
+        target=new EditText(this);target.setSingleLine(true);target.setTextColor(INK);target.setHintTextColor(ACCENT);target.setHint("اكتب الاسم الصحيح");target.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         target.setText(b==null?"جوناثان":b.getString("target","جوناثان"));target.setBackground(bg(PANEL,EDGE));root.addView(target,new LinearLayout.LayoutParams(-1,dp(46)));
+        adoptedLabel=text("",13);root.addView(adoptedLabel);
+        root.addView(text("٢ — اختر الاسم المراد تصحيحه",14));
         LinearLayout filters=row();
-        allFilter=button("جميع الأسماء",()->{similarOnly=false;render();});similarFilter=button("المتشابهة",()->{similarOnly=true;render();});
+        allFilter=button("جميع الأسماء",()->{similarOnly=false;selected=null;expanded=false;render();});similarFilter=button("المتشابهة",()->{similarOnly=true;selected=null;expanded=false;render();});
         fill(filters,allFilter);fill(filters,similarFilter);root.addView(filters);
         summary=text("",13);root.addView(summary);
         items=column();root.addView(items);
-        root.addView(text("تنسيق الاسم بعد التوحيد",14));
-        HorizontalScrollView styleScroll=new HorizontalScrollView(this);styleScroll.setFillViewport(true);styleScroll.setHorizontalScrollBarEnabled(true);styleScroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        styleRow=row();styleScroll.addView(styleRow,new HorizontalScrollView.LayoutParams(-2,-2));root.addView(styleScroll,new LinearLayout.LayoutParams(-1,-2));
-        for(int i=0;i<STYLE_LABELS.length;i++){
-            final int choice=i;
-            TextView chip=button(STYLE_LABELS[i],()->{style=choice;refreshStyle();render();});
-            chip.setSingleLine(true);chip.setPadding(dp(10),dp(4),dp(10),dp(4));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(42));lp.setMargins(dp(2),dp(2),dp(2),dp(2));styleRow.addView(chip,lp);
-        }
-        plain=new CheckBox(this);plain.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);plain.setText("ابحث أيضاً عن الاسم المعتمد دون علامات");plain.setTextColor(INK);plain.setButtonTintList(ColorStateList.valueOf(ACCENT));plain.setChecked(b!=null&&b.getBoolean("plain")&&supportsPlain());root.addView(plain);
-        plainPreview=column();root.addView(plainPreview);
         undo=button("تراجع",()->{if(previous!=null){cues=previous;previous=null;selected=null;expanded=false;render();}});addCard(root,undo);
         addCard(root,button("استعادة عينة المختبر",()->{cues=NamesLabModel.SAMPLE.clone();previous=null;selected=null;expanded=false;render();}));
         addCard(root,button("عرض ملف الترجمة التجريبي",()->showReview(-1)));
         target.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){if(ready)render();}
+            public void onTextChanged(CharSequence s,int start,int before,int count){if(ready){selected=null;expanded=false;render();}}
             public void afterTextChanged(Editable e){}
         });
-        plain.setOnCheckedChangeListener((v,on)->{if(ready)render();});
-        root.setFocusableInTouchMode(true);root.requestFocus();refreshStyle();ready=true;render();
+        root.setFocusableInTouchMode(true);root.requestFocus();ready=true;render();
         if(b!=null&&b.getBoolean("reviewOpen"))root.post(()->{if(!isFinishing())showReview(reviewIndex);});
-    }
-
-    private void refreshStyle(){
-        for(int i=0;i<styleRow.getChildCount();i++)mark((TextView)styleRow.getChildAt(i),style==i);
-        if(!supportsPlain()&&plain.isChecked())plain.setChecked(false);
-        plain.setEnabled(supportsPlain());plain.setAlpha(supportsPlain()?1f:.55f);
     }
 
     private void select(String raw){
@@ -98,32 +81,52 @@ public final class NamesLabActivity extends Activity {
 
     private void render(){
         if(items==null)return;
-        items.removeAllViews();plainPreview.removeAllViews();
+        items.removeAllViews();
         Map<String,Integer> counts=NamesLabModel.counts(cues);
         String name=adopted();
-        if(selected!=null&&(!counts.containsKey(selected)||(similarOnly&&!NamesLabModel.similar(name,NamesLabModel.name(selected))))){selected=null;expanded=false;}
+        boolean valid=NamesLabModel.candidate(name);
+        adoptedLabel.setText(valid?"الاسم المعتمد: "+name:"اكتب اسماً صالحاً للمتابعة");
+        adoptedLabel.setTextColor(valid?GREEN:ACCENT);
+        int plainCount=valid?NamesLabModel.plainCount(cues,name):0;
+        if(plainCount>0)counts.put(name,plainCount);
+        if(selected!=null&&(!valid||!counts.containsKey(selected)||(similarOnly&&!NamesLabModel.similar(name,NamesLabModel.name(selected))))){selected=null;expanded=false;}
         mark(allFilter,!similarOnly);mark(similarFilter,similarOnly);
         int shown=0;
         for(Map.Entry<String,Integer> e:counts.entrySet()){
             String raw=e.getKey(),candidate=NamesLabModel.name(raw);
-            if(similarOnly&&!NamesLabModel.similar(name,candidate))continue;
+            if(similarOnly&&(!valid||!NamesLabModel.similar(name,candidate)))continue;
             shown++;
             boolean checked=Objects.equals(selected,raw);
             LinearLayout card=column();card.setPadding(dp(3),dp(2),dp(3),dp(3));card.setBackground(bg(PANEL,checked?ACCENT:EDGE));
             LinearLayout line=row();
-            CheckBox cb=new CheckBox(this);cb.setButtonTintList(ColorStateList.valueOf(ACCENT));cb.setChecked(checked);
+            RadioButton cb=new RadioButton(this);cb.setButtonTintList(ColorStateList.valueOf(ACCENT));cb.setChecked(checked);cb.setEnabled(valid);
             cb.setContentDescription("تحديد "+raw);line.addView(cb,new LinearLayout.LayoutParams(dp(42),dp(44)));
-            TextView label=text(raw+"  •  "+e.getValue()+" مرة",16);line.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-            TextView adopt=button("اعتماد",()->{target.setText(candidate);render();});
-            adopt.setContentDescription("اعتماد "+candidate+" اسماً صحيحاً");line.addView(adopt,new LinearLayout.LayoutParams(dp(72),-2));
-            cb.setOnClickListener(v->select(raw));label.setOnClickListener(v->select(raw));
+            TextView label=text(raw,16);line.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            String count=e.getValue()==1?"مرة واحدة":e.getValue()==2?"مرتان":e.getValue()+" مرات";
+            TextView occurrences=text(count+(NamesLabModel.candidate(raw)?" · دون علامات":""),12);
+            occurrences.setTextColor(ACCENT);line.addView(occurrences,new LinearLayout.LayoutParams(-2,-2));
+            cb.setOnClickListener(v->{if(valid)select(raw);});label.setOnClickListener(v->{if(valid)select(raw);});occurrences.setOnClickListener(v->{if(valid)select(raw);});
             card.addView(line);addCard(items,card);
-            if(checked)addPreview(card);
+            if(checked){addStyle(card);addPreview(card);}
         }
         if(shown==0)items.addView(text("لا توجد اقتراحات لهذا الاسم.",14));
-        if(selected==null&&plain.isChecked())addPreview(plainPreview);
-        summary.setText("الصيغ المكتشفة: "+counts.size()+"  •  المعروضة: "+shown+"  •  المحددة: "+(selected==null?0:1));
+        summary.setText("الأسماء المعروضة: "+shown+"  •  المحددة: "+(selected==null?0:1));
         undo.setEnabled(previous!=null);undo.setAlpha(previous!=null?1f:.5f);
+    }
+
+    private void addStyle(LinearLayout parent){
+        parent.addView(text("٣ — التنسيق المطلوب",13));
+        LinearLayout styles=row();
+        for(int i=0;i<STYLE_LABELS.length;i++){
+            final int choice=i;
+            TextView chip=button(STYLE_LABELS[i],()->{style=choice;render();});
+            chip.setSingleLine(true);chip.setPadding(dp(2),dp(3),dp(2),dp(3));chip.setTextSize(13);
+            chip.setContentDescription(new String[]{"إبقاء العلامات","أقواس","تنصيص","تنصيص عربي","دون علامات"}[i]);
+            mark(chip,style==i);fill(styles,chip);
+        }
+        parent.addView(styles);
+        TextView result=text("النتيجة: "+NamesLabModel.resultName(selected,adopted(),style),16);
+        result.setTextColor(GREEN);result.setGravity(Gravity.CENTER);result.setBackground(bg(BACK,EDGE));addCard(parent,result);
     }
 
     private void addPreview(LinearLayout parent){
@@ -136,7 +139,7 @@ public final class NamesLabActivity extends Activity {
         String[] next=cues.clone();ArrayList<Integer> changed=new ArrayList<>();NamesLabModel.Review[] reviews=new NamesLabModel.Review[cues.length];
         Set<String> picked=selection();
         for(int i=0;i<cues.length;i++){
-            reviews[i]=NamesLabModel.review(cues[i],picked,name,style,plain.isChecked()&&supportsPlain());next[i]=reviews[i].text;
+            reviews[i]=NamesLabModel.review(cues[i],picked,name,style,plainSelected()&&style>=1&&style<=3);next[i]=reviews[i].text;
             if(!cues[i].equals(next[i]))changed.add(i);
         }
         panel.addView(text("الأسطر المتأثرة: "+changed.size(),13));
@@ -146,8 +149,8 @@ public final class NamesLabActivity extends Activity {
             LinearLayout header=row();TextView number=text("السطر "+(index+1),13);header.addView(number,new LinearLayout.LayoutParams(0,-2,1));
             header.addView(jumpButton(()->showReview(index)),new LinearLayout.LayoutParams(dp(48),dp(42)));card.addView(header);
             if(selected==null||!containsVariant(cues[index],selected)){TextView reason=text("مطابقة الاسم دون علامات",12);reason.setTextColor(ACCENT);card.addView(reason);}
-            card.addView(text("قبل",12));TextView before=text("",15);before.setText(highlightEdits(cues[index],reviews[index],false,RED));card.addView(before);
-            card.addView(text("بعد",12));TextView after=text("",15);after.setText(highlightEdits(next[index],reviews[index],true,GREEN));card.addView(after);
+            addComparison(card,"قبل",highlightEdits(cues[index],reviews[index],false,RED));
+            addComparison(card,"بعد",highlightEdits(next[index],reviews[index],true,GREEN));
             addCard(panel,card);
         }
         LinearLayout actions=row();
@@ -156,6 +159,12 @@ public final class NamesLabActivity extends Activity {
         });mark(apply,true);fill(actions,apply);fill(actions,button("إلغاء",()->{expanded=false;render();}));panel.addView(actions);
     }
 
+    private void addComparison(LinearLayout card,String label,CharSequence value){
+        LinearLayout line=row();TextView tag=text(label,12);tag.setTextColor(ACCENT);
+        line.addView(tag,new LinearLayout.LayoutParams(dp(42),-2));
+        TextView sentence=text("",15);sentence.setPadding(dp(3),dp(4),dp(3),dp(4));sentence.setText(value);
+        line.addView(sentence,new LinearLayout.LayoutParams(0,-2,1));card.addView(line);
+    }
     private boolean containsVariant(String cue,String raw){
         for(NamesLabModel.Hit h:NamesLabModel.hits(cue))if(h.raw.equals(raw))return true;
         return false;
@@ -216,7 +225,7 @@ public final class NamesLabActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putStringArray("cues",cues);b.putStringArray("previous",previous);b.putString("singleSelection",selected);
-        b.putBoolean("similar",similarOnly);b.putString("target",adopted());b.putInt("style",style);b.putBoolean("plain",plain.isChecked());b.putBoolean("expanded",expanded);
+        b.putBoolean("similar",similarOnly);b.putString("target",target.getText().toString());b.putInt("style",style);b.putBoolean("expanded",expanded);
         b.putBoolean("reviewOpen",reviewDialog!=null&&reviewDialog.isShowing());b.putInt("reviewIndex",reviewIndex);
     }
     @Override protected void onDestroy(){if(reviewDialog!=null)reviewDialog.dismiss();super.onDestroy();}
