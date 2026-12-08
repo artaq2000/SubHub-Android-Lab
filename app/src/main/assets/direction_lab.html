@@ -5,10 +5,10 @@
 *{box-sizing:border-box}body{margin:0;padding:10px;background:#142131;color:#edf3f8;font:16px system-ui,sans-serif}
 header{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{font-size:18px;font-weight:500;color:#8ed5da;margin:8px 0}p{margin:6px 0;color:#b5c6d6;font-size:14px}button,select,textarea{font:inherit;color:inherit;background:#1d2c3b;border:1px solid #526578;border-radius:8px;padding:8px}button{cursor:pointer}button[aria-pressed=true]{background:#146c43;border-color:#8bd8b0}button:focus-visible{outline:2px solid #a7d8e0}
 .controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}textarea{width:100%;min-height:76px;resize:vertical;white-space:pre-wrap}article{background:#1c2531;border:1px solid #425463;border-radius:10px;padding:10px;margin:9px 0;min-width:0}.title{color:#8ed5da;font-size:14px}.label{font-size:12px;color:#bbc9d6;margin:7px 0 3px}.sample{white-space:pre-wrap;overflow-wrap:anywhere;min-height:36px;padding:8px;border:1px solid #435260;border-radius:7px;line-height:1.8;font-size:18px;background:#151f2b;text-align:start}
-.legacy{unicode-bidi:plaintext}.fixed{unicode-bidi:normal}.pick{display:inline;font:inherit;line-height:inherit;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:baseline;unicode-bidi:normal;background:#465462;border:1px solid transparent;color:#fff;padding:0 2px;border-radius:3px}.pick[aria-pressed=true]{background:#146c43;border-color:#a3e4be;text-decoration:underline}.probe{position:absolute;visibility:hidden;pointer-events:none;white-space:pre-wrap}.ok{color:#a3e4be}.fail{color:#ff9aa5}.columns{display:grid;grid-template-columns:1fr;gap:6px}@media(min-width:650px){.columns{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.legacy{unicode-bidi:plaintext}.fixed{unicode-bidi:normal}.fixedLine{display:block;unicode-bidi:normal;text-align:start;min-height:1.8em;white-space:pre-wrap;overflow-wrap:anywhere}.pick{display:inline;font:inherit;line-height:inherit;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:baseline;unicode-bidi:normal;background:#465462;border:1px solid transparent;color:#fff;padding:0 2px;border-radius:3px}.pick[aria-pressed=true]{background:#146c43;border-color:#a3e4be;text-decoration:underline}.probe{position:absolute;visibility:hidden;pointer-events:none;white-space:pre-wrap}.ok{color:#a3e4be}.fail{color:#ff9aa5}.columns{display:grid;grid-template-columns:1fr;gap:6px}@media(min-width:650px){.columns{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style></head><body>
-<header><h1>مختبر اتجاه النص · 1.10</h1><button id="reset">استعادة الأمثلة</button></header>
-<p>قارن العرض العادي والتفاعلي القديم والتفاعلي المصحح. المس الكلمات المظللة؛ النص الأصلي لا يتغير.</p>
+<header><h1>مختبر اتجاه النص · 1.11</h1><button id="reset">استعادة الأمثلة</button></header>
+<p>قارن العرض العادي والتفاعلي القديم والتفاعلي المصحح. كل سطر في العرض المصحح مستقل في اتجاهه. المس الكلمات المظللة؛ النص الأصلي لا يتغير.</p>
 <div class="controls"><label for="fallback">لغة النص المحايد:</label><select id="fallback"><option value="rtl">العربية</option><option value="ltr">English</option></select><label for="mode">العرض:</label><select id="mode"><option value="all">مقارنة الثلاثة</option><option value="plain">عادي</option><option value="old">تفاعلي قديم</option><option value="new">تفاعلي مصحح</option></select></div>
 <label for="custom">تجربة نص من اختيارك</label><textarea id="custom" dir="auto" maxlength="2000" placeholder="اكتب نصاً عربياً أو إنجليزياً…"></textarea>
 <div id="cases"></div><p id="result" role="status"></p>
@@ -38,7 +38,19 @@ const cases=[
  ['علامات محايدة','... (123) ...','123',null],
  ['تشكيل وأقواس','حسناً، (أحمد) شكراً لك.','شكراً','rtl'],
  ['كلمة عربية مظللة بالكامل','شكراً','شكراً','rtl'],
- ['كلمة إنجليزية مظللة بالكامل','Hello','Hello','ltr']
+ ['كلمة إنجليزية مظللة بالكامل','Hello','Hello','ltr'],
+ ['حوار عربي ثم إنجليزي','- اليوم\n- ogfyh','اليوم',['rtl','ltr']],
+ ['حوار إنجليزي ثم عربي','- Hello\n- مرحباً','Hello',['ltr','rtl']],
+ ['أرقام إنجليزية ثم عربية','- 66666\n- ٦٦٦٦٦٦','66666',[null,null]],
+ ['عربي ثم أرقام ثم إنجليزي','أهلاً\n12345\nGood morning.','12345',['rtl',null,'ltr']],
+ ['إنجليزي ثم رموز ثم عربي','Hello.\n... (123) ...\n(أحمد) وصل.','123',['ltr',null,'rtl']],
+ ['ثلاثة أسطر بلغات مختلفة','- اليوم\n- Hello\n- وصلت الساعة 15:30.','Hello',['rtl','ltr','rtl']],
+ ['سطر فارغ بين اللغتين','شكراً.\n\nThanks.','شكراً',['rtl',null,'ltr']],
+ ['سطر فارغ في البداية والنهاية','\nHello\n','Hello',[null,'ltr',null]],
+ ['تظليل يمتد بين سطرين','شكراً\nThanks','شكراً\nThanks',['rtl','ltr']],
+ ['أرقام ورموز مختلطة','- 123.45%\n- ١٢٣٫٤٥٪\n- ...','123.45%',[null,null,null]],
+ ['عربي مع اسم أجنبي ثم إنجليزي','حمّلت SubHub اليوم.\nMeet (أحمد) at 8:30.','SubHub',['rtl','ltr']],
+ ['نهاية سطر بأسلوب CRLF','اليوم\r\nTomorrow','Tomorrow',['rtl','ltr']]
 ];
 const node=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
 // Let the browser implement Unicode first-strong on the complete unfragmented source.
@@ -51,9 +63,35 @@ function segments(text,needle){
  const at=needle?text.indexOf(needle):-1;
  return at<0?[{text,pick:false}]:[{text:text.slice(0,at),pick:false},{text:needle,pick:true},{text:text.slice(at+needle.length),pick:false}];
 }
+// Keep original newline characters in hidden separators; block rows provide the visual breaks.
+function sourceLines(text){
+ const result=[];const re=/\r\n|\r|\n/g;let start=0,m;
+ while((m=re.exec(text))!==null){result.push({text:text.slice(start,m.index),start,end:m.index,separator:m[0]});start=m.index+m[0].length;}
+ result.push({text:text.slice(start),start,end:text.length,separator:''});return result;
+}
+function fixedDisplay(text,needle,fallback){
+ const e=node('div','sample fixed');e.dir=fallback;
+ const at=needle?text.indexOf(needle):-1,end=at<0?-1:at+needle.length;
+ const buttons=[];let selected=false;
+ for(const line of sourceLines(text)){
+  const row=node('div','fixedLine');row.dir=sourceDirection(line.text,fallback);
+  const start=Math.max(at,line.start),stop=Math.min(end,line.end);
+  if(at<0||start>=stop){row.textContent=line.text;}
+  else{
+   row.append(document.createTextNode(text.slice(line.start,start)));
+   const b=node('button','pick',text.slice(start,stop));b.type='button';b.setAttribute('aria-pressed','false');
+   b.onclick=()=>{selected=!selected;for(const part of buttons)part.setAttribute('aria-pressed',String(selected));};
+   buttons.push(b);row.append(b,document.createTextNode(text.slice(stop,line.end)));
+  }
+  e.append(row);
+  if(line.separator){const separator=node('span',undefined,line.separator);separator.hidden=true;e.append(separator);}
+ }
+ return e;
+}
 function display(text,needle,kind,fallback){
+ if(kind==='new')return fixedDisplay(text,needle,fallback);
  const e=node('div','sample '+(kind==='new'?'fixed':'legacy'));
- e.dir=kind==='new'?sourceDirection(text,fallback):'auto';
+ e.dir='auto';
  if(kind==='plain'){e.textContent=text;return e}
  for(const part of segments(text,needle)){
   if(!part.pick){e.append(document.createTextNode(part.text));continue}
@@ -65,7 +103,7 @@ function display(text,needle,kind,fallback){
 function firstWord(text){const m=text.match(/[\p{L}\p{M}\p{N}]+/u);return m?m[0]:text;}
 function addCase(parent,c,fallback,mode){
  const [title,text,needle,expected]=c;
- const card=node('article');card.append(node('div','title',title+' · '+(sourceDirection(text,fallback)==='rtl'?'RTL — يمين':'LTR — يسار')));
+ const directions=sourceLines(text).map(l=>sourceDirection(l.text,fallback)==='rtl'?'RTL — يمين':'LTR — يسار');const card=node('article');card.append(node('div','title',title+' · '+(new Set(directions).size===1?directions[0]:directions.join(' / '))));
  const cols=node('div','columns');const kinds=[['plain','العرض العادي'],['old','التفاعلي القديم'],['new','التفاعلي المصحح']];
  for(const [kind,label] of kinds){if(mode!=='all'&&mode!==kind)continue;const wrap=node('div');wrap.append(node('div','label',label),display(text,needle,kind,fallback));cols.append(wrap);}
  card.append(cols);parent.append(card);
@@ -76,12 +114,29 @@ function selfTest(){
  let checks=0,errors=[];
  const check=(ok,name)=>{checks++;if(!ok)errors.push(name)};
  for(const f of ['rtl','ltr'])for(const [title,text,needle,expected] of cases){
-  const want=expected||f;check(sourceDirection(text,f)===want,title+' direction '+f);
+  const lines=sourceLines(text),wants=Array.isArray(expected)?expected.map(x=>x||f):lines.map(()=>expected||f);
   const e=display(text,needle,'new',f);document.body.append(e);
-  check(e.textContent===text,title+' exact source');check(getComputedStyle(e).direction===want,title+' computed direction');
-  check(getComputedStyle(e).textAlign==='start',title+' alignment');
-  const b=e.querySelector('button');if(b){const before=e.textContent;b.click();check(b.getAttribute('aria-pressed')==='true'&&e.textContent===before&&getComputedStyle(e).direction===want,title+' selection');}
-  if(needle===text&&b){const r=e.getBoundingClientRect(),br=b.getBoundingClientRect();check(want==='rtl'?r.right-br.right<r.width/2:br.left-r.left<r.width/2,title+' physical alignment');}
+  const rows=[...e.querySelectorAll('.fixedLine')],buttons=[...e.querySelectorAll('button')];
+  check(rows.length===lines.length,title+' row count');
+  check(e.textContent===text,title+' exact source');
+  check(rows.length===wants.length,title+' expected row count');
+  rows.forEach((row,i)=>{
+   const want=wants[i],line=lines[i];
+   check(row.textContent===line.text,title+' exact row '+i);
+   check(sourceDirection(line.text,f)===want,title+' source direction '+i+' '+f);
+   check(getComputedStyle(row).direction===want,title+' computed direction '+i);
+   check(getComputedStyle(row).textAlign==='start',title+' alignment '+i);
+   if(line.text.trim()){
+    const range=document.createRange();range.selectNodeContents(row);
+    const box=row.getBoundingClientRect(),rect=range.getBoundingClientRect();
+    const left=Math.abs(rect.left-box.left),right=Math.abs(box.right-rect.right);
+    check(want==='rtl'?right<=left+2:left<=right+2,title+' physical alignment '+i);
+   }
+  });
+  const at=needle?text.indexOf(needle):-1;
+  const wantedPieces=at<0?[]:lines.map(l=>text.slice(Math.max(l.start,at),Math.max(Math.max(l.start,at),Math.min(l.end,at+needle.length)))).filter(Boolean);
+  check(buttons.map(b=>b.textContent).join('|')===wantedPieces.join('|'),title+' exact highlighted fragments');
+  if(buttons.length){buttons[0].click();check(buttons.every(b=>b.getAttribute('aria-pressed')==='true')&&e.textContent===text,title+' selection');buttons[buttons.length-1].click();check(buttons.every(b=>b.getAttribute('aria-pressed')==='false')&&e.textContent===text,title+' deselection');}
   e.remove();
  }
  const result=$('result');result.className=errors.length?'fail':'ok';result.textContent=errors.length?'فشل: '+errors.join(' | '):'نجحت '+checks+' حالة تحقق آلية في محرك العرض.';
