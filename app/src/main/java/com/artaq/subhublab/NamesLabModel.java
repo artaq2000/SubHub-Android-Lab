@@ -39,6 +39,28 @@ final class NamesLabModel {
         return out;
     }
     static String name(String raw){List<Hit> h=hits(raw);return h.isEmpty()?raw.trim():h.get(0).name;}
+    // Accept exactly one complete wrapper; never strip unmatched marks or extract a name from a sentence.
+    static String targetName(String input){
+        String trimmed=input==null?"":input.trim();
+        Matcher m=MARKED.matcher(trimmed);
+        if(m.matches()){
+            for(int i=1;i<=m.groupCount();i++)if(m.group(i)!=null)return m.group(i).trim();
+        }
+        return trimmed;
+    }
+    static int plainCount(String[] cues,String input){
+        String name=targetName(input);
+        if(!candidate(name))return 0;
+        int count=0;
+        for(String cue:cues)count+=review(cue,Collections.emptySet(),name,1,true).edits.size();
+        return count;
+    }
+    static String resultName(String raw,String input,int style){
+        String name=targetName(input);
+        if(!candidate(name))return "";
+        if(style==0&&candidate(raw))return name;
+        return format(raw,name,style);
+    }
     static String normalized(String s){
         return s.toLowerCase(Locale.ROOT).replaceAll("[\\u064b-\\u0652\\u0670\\u0640]","")
             .replaceAll("[أإآٱ]","ا").replace('ى','ي');
@@ -74,6 +96,7 @@ final class NamesLabModel {
     }
     static Review review(String s,Set<String> selected,String target,int style,boolean plain){
         List<Replacement> pending=new ArrayList<>();
+        target=targetName(target);
         if(!candidate(target))return new Review(s,new ArrayList<>());
         // Only explicitly reviewed marked variants may change.
         for(Hit h:hits(s)){
