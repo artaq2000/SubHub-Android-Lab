@@ -36,6 +36,20 @@ public final class NamesLabModelTest {
             check(r.text.equals(NamesLabModel.format("«جوناثن»","جوناثان",style)));
             check(r.edits.size()==1);
         }
+        for(String input:Arrays.asList("جوناثان","(جوناثان)","[جوناثان]","\"جوناثان\"","«جوناثان»","“جوناثان”","  ( جوناثان )  ")){
+            check(NamesLabModel.targetName(input).equals("جوناثان"));
+            check(NamesLabModel.replace("أين (جوناثن)؟",single,input,1,false).equals("أين (جوناثان)؟"));
+            check(NamesLabModel.plainCount(NamesLabModel.SAMPLE,input)==1);
+        }
+        check(!NamesLabModel.candidate(NamesLabModel.targetName("(جوناثان")));
+        check(!NamesLabModel.candidate(NamesLabModel.targetName("(جوناثان) مع (جون)")));
+        check(!NamesLabModel.candidate(NamesLabModel.targetName("\"جوناثان»")));
+        check(!NamesLabModel.candidate(NamesLabModel.targetName("(ضحك جماعي)")));
+        check(NamesLabModel.plainCount(new String[]{plain},"(جوناثان)")==2);
+        check(NamesLabModel.resultName("جوناثان","(جوناثان)",0).equals("جوناثان"));
+        check(NamesLabModel.resultName("جوناثان","(جوناثان)",1).equals("(جوناثان)"));
+        check(NamesLabModel.resultName("«جوناثن»","(جوناثان)",0).equals("«جوناثان»"));
+        check(NamesLabModel.review("جوناثان و(جوناثن)",single,"(جوناثان)",1,false).text.equals("جوناثان و(جوناثان)"));
         System.out.println("PASS names review: "+checks);
     }
 }
