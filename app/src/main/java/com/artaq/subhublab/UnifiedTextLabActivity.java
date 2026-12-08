@@ -16,14 +16,16 @@ import java.util.*;
 public final class UnifiedTextLabActivity extends Activity {
     private static final int BACK=0xff111922,PANEL=0xff192737,CHIP=0xff233448,EDGE=0xff42536a,INK=0xffe8eff8,ACTIVE=0xff155e63,ACCENT=0xff83cbd3;
     private static final String SAMPLE="من رواية بعنوان دريشيام. أحمد!";
-    private static final String[] EXAMPLES={SAMPLE,"ظننا أننا نراقبه.","لكن الحقيقة أنه كان يراقبنا طوال الوقت.","John will return."};
+    private static final String[] EXAMPLES={SAMPLE,"تحدثت مع (أَحْمَد)، ثم مع «جون».","♪ أحبك يا (حبيبي) ♪","Don't remove (John)!","تحدثت مع (أحمد علي) أمس."};
     private String[] cues=EXAMPLES.clone();
     private int cueIndex=0,selectionStart=-1,selectionEnd=-1,orderPick=-1;
     private long lastPick;
     private boolean editorOpen=false,sorting=false;
     private LinearLayout sources;
     private TextView video;
-    private final ArrayList<String> order=new ArrayList<>(Arrays.asList("تعديل","حذف","ترتيب"));
+    private final ArrayList<String> order=new ArrayList<>(Arrays.asList("إضافة","القاموس","أغنية"));
+    private TextView deleteSelected,deleteMarks,deleteDiacritics;
+    private boolean selectionRefreshQueued;
     private final Map<String,ArrayList<String>> dictionary=new LinkedHashMap<>();
     private static final String[] FORMS={"\ufe76","\ufe78","\ufe7a","\ufe7e","\ufe7c","\ufe70","\ufe72","\ufe74"};
     private static final String[] NAMES={"فتحة","ضمة","كسرة","سكون","شدة","تنوين فتح","تنوين ضم","تنوين كسر"};
@@ -37,7 +39,7 @@ public final class UnifiedTextLabActivity extends Activity {
     private FrameLayout stage;
     private View resetControl;
     private ViewTreeObserver.OnGlobalLayoutListener windowObserver;
-    private String group="words",saved=SAMPLE;
+    private String group="symbols",saved=SAMPLE;
     private ArabicLetterEdit.Range word;
     private int picked=-1,wordAnchor=-1;
     private boolean internal,landscape,tools;
@@ -68,19 +70,19 @@ public final class UnifiedTextLabActivity extends Activity {
             selectionStart=state.getInt("selectionStart",-1);selectionEnd=state.getInt("selectionEnd",-1);
             Bundle forms=state.getBundle("dictionary");if(forms!=null){dictionary.clear();for(String key:forms.keySet()){ArrayList<String> v=forms.getStringArrayList(key);if(v!=null)dictionary.put(key,v);}}
         }
-        ArrayList<String> storedOrder=new ArrayList<>(Arrays.asList(getPreferences(MODE_PRIVATE).getString("word_order","تعديل,حذف,ترتيب").split(",")));
+        ArrayList<String> storedOrder=new ArrayList<>(Arrays.asList(getPreferences(MODE_PRIVATE).getString("tools_order_v2","إضافة,القاموس,أغنية").split(",")));
         if(storedOrder.size()==order.size()&&new HashSet<>(storedOrder).equals(new HashSet<>(order))){order.clear();order.addAll(storedOrder);}
         landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         autoKeyboard=getPreferences(MODE_PRIVATE).getBoolean(keyboardKey(),!landscape);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        if(state!=null){saved=state.getString("saved",SAMPLE);group=state.getString("group","words");tools=state.getBoolean("tools");picked=state.getInt("picked",-1);wordAnchor=state.getInt("anchor",-1);ArrayList<String> stack=state.getStringArrayList("undo");if(stack!=null)undo.addAll(stack);}
+        if(state!=null){saved=state.getString("saved",SAMPLE);group=state.getString("group","symbols");tools=state.getBoolean("tools");picked=state.getInt("picked",-1);wordAnchor=state.getInt("anchor",-1);ArrayList<String> stack=state.getStringArrayList("undo");if(stack!=null)undo.addAll(stack);}
         String initial=state==null?SAMPLE:state.getString("text",SAMPLE);
         page=new ScrollView(this);page.setFillViewport(true);page.setBackgroundColor(BACK);page.setVerticalScrollBarEnabled(false);
         root=col();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(4),dp(8),dp(4));
         page.addView(root,new ScrollView.LayoutParams(-1,-2));setContentView(page);
         nav=row(true);root.addView(nav);
-        TextView title=chip("SubHub Lab 1.12 — المحرر الموحد",false,()->{});title.setClickable(false);
-        nav.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));fixed(nav,chip("مختبر التشكيل",false,this::finish),110,36);
+        TextView title=chip("SubHub Lab 1.13 — المحرر الموحد",false,()->{});title.setClickable(false);
+        nav.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));fixed(nav,chip("المختبرات",false,()->{if(editorOpen)closeEditor();else finish();}),110,36);
         keyboardOptions=row(true);root.addView(keyboardOptions,new LinearLayout.LayoutParams(-1,dp(44)));
         CheckBox automatic=new CheckBox(this);automatic.setText("إظهار لوحة المفاتيح تلقائياً");automatic.setTextSize(12);automatic.setTextColor(INK);automatic.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));automatic.setChecked(autoKeyboard);
         keyboardOptions.addView(automatic,new LinearLayout.LayoutParams(0,-1,1));
@@ -95,7 +97,15 @@ public final class UnifiedTextLabActivity extends Activity {
         if(landscape)editor.addView(toolArea,new LinearLayout.LayoutParams(0,-2,1.15f));else editor.addView(toolArea,new LinearLayout.LayoutParams(-1,-2));
         header=row(false);toolArea.addView(header,new LinearLayout.LayoutParams(-1,dp(36)));
         stripSlot=col();LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(40));sp.topMargin=dp(3);toolArea.addView(stripSlot,sp);
-        input=new EditText(this);input.setId(View.generateViewId());input.setTextColor(Color.WHITE);input.setTextSize(15);
+        input=new EditText(this){
+            @Override protected void onSelectionChanged(int a,int b){
+                super.onSelectionChanged(a,b);
+                if(!selectionRefreshQueued){
+                    selectionRefreshQueued=true;
+                    post(()->{selectionRefreshQueued=false;refreshDeleteButtons();});
+                }
+            }
+        };input.setId(View.generateViewId());input.setTextColor(Color.WHITE);input.setTextSize(15);
         input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);input.setGravity(Gravity.TOP|Gravity.RIGHT);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
@@ -110,13 +120,13 @@ public final class UnifiedTextLabActivity extends Activity {
         root.setFocusableInTouchMode(true);root.requestFocus();
         input.setSelection(Math.min(initial.length(),state==null?initial.length():state.getInt("cursor",initial.length())));
         input.setOnTouchListener((v,e)->{
-            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){input.setShowSoftInputOnFocus(autoKeyboard&&(tools||!"words".equals(group)));touchTime=e.getEventTime();touchX=e.getX();touchY=e.getY();moved=false;}
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){input.setShowSoftInputOnFocus(autoKeyboard&&(tools||!"delete".equals(group)));touchTime=e.getEventTime();touchX=e.getX();touchY=e.getY();moved=false;}
             else if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(Math.abs(e.getX()-touchX)>dp(8)||Math.abs(e.getY()-touchY)>dp(8))moved=true;}
             else if(e.getActionMasked()==MotionEvent.ACTION_UP&&(moved||e.getEventTime()-touchTime>=450)){
                 if(word!=null)input.post(this::exitLetters);
-            }else if(e.getActionMasked()==MotionEvent.ACTION_UP&&!tools&&"words".equals(group)){
+            }else if(e.getActionMasked()==MotionEvent.ACTION_UP&&!tools&&"delete".equals(group)){
                 int offset=input.getOffsetForPosition(e.getX(),e.getY());
-                input.post(()->{if(editorOpen&&!tools&&"words".equals(group))pickWord(offset);});
+                input.post(()->{if(editorOpen&&!tools&&"delete".equals(group))pickWord(offset);});
             }else if(e.getActionMasked()==MotionEvent.ACTION_UP&&!tools&&"diacritics".equals(group)){
                 int offset=input.getOffsetForPosition(e.getX(),e.getY());
                 // Let EditText finish normal caret placement first. A drag/long press retains native behavior.
@@ -127,7 +137,7 @@ public final class UnifiedTextLabActivity extends Activity {
         input.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int count,int after){if(!internal){remember(s.toString());}}
             public void onTextChanged(CharSequence s,int st,int before,int count){}
-            public void afterTextChanged(Editable e){if(!internal){clearWord();if(word!=null)exitLetters();}}
+            public void afterTextChanged(Editable e){if(!internal){clearWord();if(word!=null)exitLetters();}refreshDeleteButtons();}
         });
         if(wordAnchor>=0&&!tools&&"diacritics".equals(group)){word=ArabicLetterEdit.wordAt(initial,wordAnchor);if(word==null)picked=-1;}
         rebuildHeader();rebuildStrip();highlight();
@@ -137,8 +147,8 @@ public final class UnifiedTextLabActivity extends Activity {
         page.getViewTreeObserver().addOnGlobalLayoutListener(windowObserver);
         stage.setVisibility(editorOpen?View.VISIBLE:View.GONE);
         sources.setVisibility(View.VISIBLE);
-        if(editorOpen&&selectionStart>=0&&selectionEnd>selectionStart&&selectionEnd<=input.length()&&"words".equals(group))input.setSelection(selectionStart,selectionEnd);
-        pendingKeyboard=editorOpen&&autoKeyboard&&(tools||!"words".equals(group))&&state!=null&&state.getBoolean("keyboardWasVisible",false);
+        if(editorOpen&&selectionStart>=0&&selectionEnd>selectionStart&&selectionEnd<=input.length() )input.setSelection(selectionStart,selectionEnd);
+        pendingKeyboard=editorOpen&&autoKeyboard&&(tools||!"delete".equals(group))&&state!=null&&state.getBoolean("keyboardWasVisible",false);
         if(pendingKeyboard&&hasWindowFocus()){pendingKeyboard=false;requestKeyboard(false);}
         page.post(this::reflowForKeyboard);
     }
@@ -176,7 +186,7 @@ public final class UnifiedTextLabActivity extends Activity {
         if(focused&&pendingKeyboard&&input!=null){pendingKeyboard=false;requestKeyboard(false);}
     }
     private void requestKeyboard(boolean explicit){
-        if(!editorOpen||(!explicit&&(!autoKeyboard||(!tools&&"words".equals(group)))))return;
+        if(!editorOpen||(!explicit&&(!autoKeyboard||(!tools&&"delete".equals(group)))))return;
         input.setShowSoftInputOnFocus(true);
         final int generation=++keyboardGeneration;
         input.requestFocus();
@@ -197,7 +207,7 @@ public final class UnifiedTextLabActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putStringArray("cues",cues);b.putInt("cueIndex",cueIndex);b.putBoolean("editorOpen",editorOpen);
-        b.putInt("selectionStart",selectionStart);b.putInt("selectionEnd",selectionEnd);
+        b.putInt("selectionStart",input.getSelectionStart());b.putInt("selectionEnd",input.getSelectionEnd());
         Bundle forms=new Bundle();for(Map.Entry<String,ArrayList<String>> pair:dictionary.entrySet())forms.putStringArrayList(pair.getKey(),pair.getValue());b.putBundle("dictionary",forms);
         b.putBoolean("keyboardWasVisible",keyboardVisible());b.putString("text",input.getText().toString());b.putString("saved",saved);b.putString("group",group);b.putBoolean("tools",tools);
         b.putInt("anchor",word==null?-1:word.start);b.putInt("picked",picked);b.putInt("cursor",Math.max(0,input.getSelectionEnd()));b.putStringArrayList("undo",new ArrayList<>(undo));
@@ -220,8 +230,8 @@ public final class UnifiedTextLabActivity extends Activity {
         }
     }
     private void chooseGroup(String name){
-        group=name;tools=false;sorting=false;orderPick=-1;input.setShowSoftInputOnFocus(autoKeyboard&&!"words".equals(group));exitLetters();rebuildStrip();
-        if("words".equals(group)){hideKeyboard();say("حدد كلمة أو المس كلمتين بسرعة لتحديد نطاق.");}
+        group=name;tools=false;sorting=false;orderPick=-1;input.setShowSoftInputOnFocus(autoKeyboard&&!"delete".equals(group));exitLetters();rebuildStrip();
+        if("delete".equals(group)){hideKeyboard();say("حدد حرفاً بالسحب أو المس كلمة، والمس كلمتين بسرعة لتحديد نطاق.");}
         else say("diacritics".equals(group)?"المس كلمة لتحديد حروفها.":"الرموز — حدد النص أو موضع الإدراج.");
     }
     private void rebuildHeader(){
@@ -238,10 +248,14 @@ public final class UnifiedTextLabActivity extends Activity {
         }
         if(!landscape){TextView close=chip("×",false,this::closeEditor);close.setTextColor(0xfffca5a5);close.setBackground(bg(0xff5b2330,0xffbe5965,8));fixed(header,close,36,36);}
         fixed(header,chip("✓ حفظ",true,this::saveEditor),54,36);
-        fixed(header,chip(tools?"تحرير النص":"⇄ أدوات",true,()->{tools=!tools;sorting=false;orderPick=-1;exitLetters();rebuildStrip();}),60,36);
+        TextView toolButton=chip(tools?"تحرير النص":"⇄ أدوات",tools,()->{tools=!tools;sorting=false;orderPick=-1;exitLetters();rebuildStrip();});
+        toolButton.setOnLongClickListener(v->{tools=true;sorting=true;orderPick=-1;exitLetters();rebuildStrip();say("المس زرين لتبديل ترتيبهما، ثم تم.");return true;});
+        fixed(header,toolButton,60,36);
         LinearLayout groups=row(false);HorizontalScrollView sc=scroll(groups);header.addView(sc,new LinearLayout.LayoutParams(0,dp(36),1));
-        for(String[] p:new String[][]{{"diacritics","التشكيل"},{"symbols","الرموز"},{"words","الكلمات"}}){
-            String key=p[0];fixed(groups,chip(p[1],!tools&&group.equals(key),()->chooseGroup(key)),54,36);
+        for(String[] p:new String[][]{{"diacritics","التشكيل"},{"symbols","الرموز"},{"delete","حذف"}}){
+            String key=p[0];TextView b=chip(p[1],!tools&&group.equals(key),()->chooseGroup(key));
+            if("delete".equals(key))b.setBackground(bg(!tools&&group.equals(key)?0xff982d38:0xff642632,0xffbf5964,8));
+            fixed(groups,b,54,36);
         }
     }
     private void updateLetterSelection(LinearLayout row){
@@ -252,6 +266,7 @@ public final class UnifiedTextLabActivity extends Activity {
         sc.addView(line,new FrameLayout.LayoutParams(-2,-1));return sc;
     }
     private void rebuildStrip(){
+        deleteSelected=deleteMarks=deleteDiacritics=null;
         stripSlot.removeAllViews();LinearLayout line=row(true);HorizontalScrollView sc=scroll(line);stripSlot.addView(sc,new LinearLayout.LayoutParams(-1,-1));
         if(!tools&&"diacritics".equals(group)){
             fixed(line,chip("إزالة",false,()->applyMark(-1)),28,36);
@@ -264,18 +279,19 @@ public final class UnifiedTextLabActivity extends Activity {
             };
             sc.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{if(r-l!=orr-ol)size.run();});sc.post(size);
         }else if(tools){
-            fixed(line,chip("＋ إضافة",false,()->dictionaryAction(true)),66,36);
-            fixed(line,chip("القاموس",false,()->dictionaryAction(false)),64,36);
-            fixed(line,chip("♪ أغنية",false,()->applyWhole(UnifiedLabText.music(input.getText().toString()))),62,36);
-            fixed(line,chip("إزالة العلامات",false,()->{int[] r=range(true);if(r!=null){String t=input.getText().toString();int a=r[0],b=r[1];if(a>0&&b<t.length()&&((t.charAt(a-1)=='('&&t.charAt(b)==')')||(t.charAt(a-1)=='"'&&t.charAt(b)=='"')||(t.charAt(a-1)=='«'&&t.charAt(b)=='»'))){a--;b++;}replaceRange(a,b,UnifiedLabText.clear(t.substring(a,b)));}}),88,36);
-        }else if("words".equals(group)){
             for(int i=0;i<order.size();i++){
                 final int at=i;String name=order.get(i);
-                TextView b=chip(sorting&&orderPick==i?"✓ "+name:name,sorting&&orderPick==i,()->wordAction(at));
-                if(!sorting&&"حذف".equals(name))b.setBackground(bg(0xff7f2428,0xffd05b63,8));
-                fixed(line,b,80,36);
+                String label="إضافة".equals(name)?"＋ إضافة":"أغنية".equals(name)?"♪ أغنية":name;
+                fixed(line,chip(sorting&&orderPick==i?"✓ "+label:label,sorting&&orderPick==i,()->toolAction(at)),76,36);
             }
-            if(sorting)fixed(line,chip("✓ تم",true,()->{sorting=false;orderPick=-1;getPreferences(MODE_PRIVATE).edit().putString("word_order",String.join(",",order)).apply();rebuildStrip();}),48,36);
+            if(sorting)fixed(line,chip("✓ تم",true,()->{sorting=false;orderPick=-1;getPreferences(MODE_PRIVATE).edit().putString("tools_order_v2",String.join(",",order)).apply();rebuildStrip();}),48,36);
+        }else if("delete".equals(group)){
+            deleteSelected=chip("حذف المحدد",false,()->deleteAction(0));
+            deleteSelected.setBackground(bg(0xff792731,0xffc45660,8));
+            deleteMarks=chip("إزالة العلامات",false,()->deleteAction(1));
+            deleteDiacritics=chip("إزالة التشكيل",false,()->deleteAction(2));
+            fixed(line,deleteSelected,88,36);fixed(line,deleteMarks,94,36);fixed(line,deleteDiacritics,94,36);
+            refreshDeleteButtons();
         }else{
             for(String sign:new String[]{"؟","!","...","،",".","-","( )","\" \""}){
                 fixed(line,chip(sign,false,()->insertSign(sign)),40,36);
@@ -302,7 +318,7 @@ public final class UnifiedTextLabActivity extends Activity {
         if(editorOpen)return;cueIndex=at;editorOpen=true;saved=cues[at];undo.clear();
         internal=true;input.setText(saved);internal=false;input.setSelection(input.length());clearWord();
         stage.setVisibility(View.VISIBLE);sources.setVisibility(View.VISIBLE);exitLetters();rebuildStrip();
-        if("words".equals(group)&&!tools){hideKeyboard();input.setShowSoftInputOnFocus(false);}
+        if("delete".equals(group)&&!tools){hideKeyboard();input.setShowSoftInputOnFocus(false);}
         else if(autoKeyboard)requestKeyboard(false);
         say("السطر "+(at+39)+" — المحرر الموحد");
     }
@@ -333,7 +349,7 @@ public final class UnifiedTextLabActivity extends Activity {
         long now=android.os.SystemClock.uptimeMillis();
         if(selectionStart>=0&&now-lastPick<650){selectionStart=Math.min(selectionStart,r.start);selectionEnd=Math.max(selectionEnd,r.end);}
         else{selectionStart=r.start;selectionEnd=r.end;}
-        lastPick=now;input.setSelection(selectionStart,selectionEnd);say("حدد الأداة للكلمات المختارة.");
+        lastPick=now;input.setSelection(selectionStart,selectionEnd);refreshDeleteButtons();say("اختر عملية الحذف المناسبة للتحديد.");
     }
     private int[] range(boolean wordAtCaret){
         int a=input.getSelectionStart(),b=input.getSelectionEnd();if(a<0||b<0)return null;
@@ -354,21 +370,56 @@ public final class UnifiedTextLabActivity extends Activity {
             if(replaceRange(r[0],r[1],UnifiedLabText.wrap(selected,open,close))&&selected.isEmpty())input.setSelection(r[0]+open.length());
         }else replaceRange(r[0],r[1],sign);
     }
-    private void wordAction(int at){
+    private void toolAction(int at){
         String id=order.get(at);
         if(sorting){
             if(orderPick<0){orderPick=at;rebuildStrip();return;}
             Collections.swap(order,orderPick,at);orderPick=-1;rebuildStrip();return;
         }
-        if("ترتيب".equals(id)){sorting=true;orderPick=-1;rebuildStrip();say("المس زرين لتبديل ترتيبهما، ثم تم.");return;}
-        int[] r=range(true);if(r==null){say("حدد كلمة أولاً.");return;}
-        if("حذف".equals(id)){
-            String text=input.getText().toString();int a=r[0],b=r[1];
-            if(b<text.length()&&text.charAt(b)==' ')b++;else if(a>0&&text.charAt(a-1)==' ')a--;
-            replaceRange(a,b,"");return;
+        if("إضافة".equals(id))dictionaryAction(true);
+        else if("القاموس".equals(id))dictionaryAction(false);
+        else if("أغنية".equals(id))applyWhole(UnifiedLabText.music(input.getText().toString()));
+    }
+    private int[] selectedRange(){
+        if(input==null)return null;
+        int a=input.getSelectionStart(),b=input.getSelectionEnd();
+        if(a<0||b<0||a==b)return null;
+        return UnifiedLabText.safeRange(input.getText().toString(),Math.min(a,b),Math.max(a,b));
+    }
+    private void enable(TextView button,boolean on){
+        if(button!=null){button.setEnabled(on);button.setAlpha(on?1f:.4f);}
+    }
+    private void refreshDeleteButtons(){
+        if(deleteSelected==null||input==null)return;
+        int[] r=selectedRange();String text=input.getText().toString();
+        enable(deleteSelected,r!=null);
+        enable(deleteMarks,r!=null&&!text.equals(UnifiedLabText.clearRange(text,r[0],r[1])));
+        enable(deleteDiacritics,r!=null&&!text.equals(UnifiedLabText.clearDiacritics(text,r[0],r[1])));
+    }
+    private void deleteAction(int kind){
+        int[] r=selectedRange();if(r==null){say("حدد النص أولاً.");return;}
+        String text=input.getText().toString();
+        if(kind==0){
+            int[] d=UnifiedLabText.deletionRange(text,r[0],r[1]);
+            if(d!=null)replaceRange(d[0],d[1],"");
+        }else{
+            String next=kind==1?UnifiedLabText.clearRange(text,r[0],r[1]):UnifiedLabText.clearDiacritics(text,r[0],r[1]);
+            if(next.equals(text))return;
+            // Keep the transformed portion selected using common prefix/suffix, not stale offsets.
+            int a=0,b=text.length(),c=next.length();
+            while(a<b&&a<c&&text.charAt(a)==next.charAt(a))a++;
+            while(b>a&&c>a&&text.charAt(b-1)==next.charAt(c-1)){b--;c--;}
+            int left=Math.min(r[0],a),right=Math.max(c,r[1]+next.length()-text.length());
+            // A common prefix/suffix may end halfway through a surrogate pair.
+            if(a>0&&a<text.length()&&Character.isLowSurrogate(text.charAt(a))){a--;left=Math.min(left,a);}
+            if(b<text.length()&&b>0&&Character.isLowSurrogate(text.charAt(b))&&c<next.length()){b++;c++;}
+            if(replaceRange(a,b,next.substring(a,c))){
+                int[] safe=UnifiedLabText.safeRange(next,Math.max(0,left),Math.max(0,Math.min(next.length(),right)));
+                if(safe!=null)input.setSelection(safe[0],safe[1]);
+                refreshDeleteButtons();
+            }
         }
-        // Same editor and same draft; no second floating editor.
-        input.setSelection(r[0],r[1]);input.setShowSoftInputOnFocus(true);requestKeyboard(true);
+        say("تم تعديل المسودة — احفظ لاعتمادها.");
     }
     private void dictionaryAction(boolean add){
         int[] r=range(true);if(r==null){say("حدد كلمة أولاً.");return;}
