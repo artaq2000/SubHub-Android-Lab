@@ -52,7 +52,7 @@ public final class NamesLabActivity extends Activity {
             reviewIndex=b.getInt("reviewIndex",-1);
         }
         ScrollView page=new ScrollView(this);root=column();root.setPadding(dp(8),dp(6),dp(8),dp(8));root.setBackgroundColor(BACK);page.setFillViewport(true);page.addView(root);setContentView(page);
-        LinearLayout top=row();TextView heading=text("فحص الأسماء",16);heading.setTextColor(ACCENT);fill(top,heading);fill(top,button("رجوع",this::finish));root.addView(top);
+        LinearLayout top=row();TextView heading=text("فحص الأسماء — 1.13",16);heading.setTextColor(ACCENT);fill(top,heading);fill(top,button("رجوع",this::finish));root.addView(top);
         root.addView(text("الأسماء المحتملة بين الأقواس والتنصيص؛ التشابه ليس خطأً مؤكداً.",13));
         target=new EditText(this);target.setSingleLine(true);target.setTextColor(INK);target.setHintTextColor(ACCENT);target.setHint("الاسم المعتمد");target.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         target.setText(b==null?"جوناثان":b.getString("target","جوناثان"));target.setBackground(bg(PANEL,EDGE));root.addView(target,new LinearLayout.LayoutParams(-1,dp(46)));
@@ -133,10 +133,10 @@ public final class NamesLabActivity extends Activity {
         LinearLayout panel=column();panel.setPadding(dp(5),dp(4),dp(5),dp(4));panel.setBackground(bg(BACK,EDGE));addCard(parent,panel);
         String name=adopted();
         if(!NamesLabModel.candidate(name)){panel.addView(text("اكتب اسماً صالحاً أولاً.",14));return;}
-        String[] next=cues.clone();ArrayList<Integer> changed=new ArrayList<>();
+        String[] next=cues.clone();ArrayList<Integer> changed=new ArrayList<>();NamesLabModel.Review[] reviews=new NamesLabModel.Review[cues.length];
         Set<String> picked=selection();
         for(int i=0;i<cues.length;i++){
-            next[i]=NamesLabModel.replace(cues[i],picked,name,style,plain.isChecked()&&supportsPlain());
+            reviews[i]=NamesLabModel.review(cues[i],picked,name,style,plain.isChecked()&&supportsPlain());next[i]=reviews[i].text;
             if(!cues[i].equals(next[i]))changed.add(i);
         }
         panel.addView(text("الأسطر المتأثرة: "+changed.size(),13));
@@ -146,8 +146,8 @@ public final class NamesLabActivity extends Activity {
             LinearLayout header=row();TextView number=text("السطر "+(index+1),13);header.addView(number,new LinearLayout.LayoutParams(0,-2,1));
             header.addView(jumpButton(()->showReview(index)),new LinearLayout.LayoutParams(dp(48),dp(42)));card.addView(header);
             if(selected==null||!containsVariant(cues[index],selected)){TextView reason=text("مطابقة الاسم دون علامات",12);reason.setTextColor(ACCENT);card.addView(reason);}
-            card.addView(text("قبل",12));TextView before=text("",15);before.setText(diff(cues[index],next[index],RED));card.addView(before);
-            card.addView(text("بعد",12));TextView after=text("",15);after.setText(diff(next[index],cues[index],GREEN));card.addView(after);
+            card.addView(text("قبل",12));TextView before=text("",15);before.setText(highlightEdits(cues[index],reviews[index],false,RED));card.addView(before);
+            card.addView(text("بعد",12));TextView after=text("",15);after.setText(highlightEdits(next[index],reviews[index],true,GREEN));card.addView(after);
             addCard(panel,card);
         }
         LinearLayout actions=row();
@@ -160,12 +160,12 @@ public final class NamesLabActivity extends Activity {
         for(NamesLabModel.Hit h:NamesLabModel.hits(cue))if(h.raw.equals(raw))return true;
         return false;
     }
-    private CharSequence diff(String value,String other,int color){
-        int start=0,end=value.length(),otherEnd=other.length();
-        while(start<end&&start<otherEnd&&value.charAt(start)==other.charAt(start))start++;
-        while(end>start&&otherEnd>start&&value.charAt(end-1)==other.charAt(otherEnd-1)){end--;otherEnd--;}
+    private CharSequence highlightEdits(String value,NamesLabModel.Review review,boolean after,int color){
         SpannableString out=new SpannableString(value);
-        if(start<end)out.setSpan(new ForegroundColorSpan(color),start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        for(NamesLabModel.Edit e:review.edits){
+            int start=after?e.afterStart:e.start,end=after?e.afterEnd:e.end;
+            if(start<end)out.setSpan(new ForegroundColorSpan(color),start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         return out;
     }
     private CharSequence highlighted(String cue){
