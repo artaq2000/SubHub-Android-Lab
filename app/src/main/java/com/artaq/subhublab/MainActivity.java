@@ -113,10 +113,13 @@ public final class MainActivity extends Activity {
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
         LinearLayout tabs=row();
-        TextView title=label("مختبر التشكيل 1.9",15);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
-        TextView edit=label("مختبر تحرير النص",13);edit.setGravity(Gravity.CENTER);edit.setBackground(bg(CHIP,EDGE,7));
+        TextView title=label("التشكيل 1.10",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
+        TextView edit=label("تحرير النص",13);edit.setGravity(Gravity.CENTER);edit.setBackground(bg(CHIP,EDGE,7));
         tabs.addView(edit,new LinearLayout.LayoutParams(0,dp(36),1));
         edit.setOnClickListener(v->startActivity(new android.content.Intent(this,TextLabActivity.class)));
+        TextView direction=label("اتجاه النص",13);direction.setGravity(Gravity.CENTER);direction.setBackground(bg(CHIP,EDGE,7));
+        tabs.addView(direction,new LinearLayout.LayoutParams(0,dp(36),1));
+        direction.setOnClickListener(v->startActivity(new android.content.Intent(this,DirectionLabActivity.class)));
         root.addView(tabs);
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);

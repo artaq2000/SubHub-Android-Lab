@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SubHub Lab — اتجاه النص</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:10px;background:#142131;color:#edf3f8;font:16px system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{font-size:18px;font-weight:500;color:#8ed5da;margin:8px 0}p{margin:6px 0;color:#b5c6d6;font-size:14px}button,select,textarea{font:inherit;color:inherit;background:#1d2c3b;border:1px solid #526578;border-radius:8px;padding:8px}button{cursor:pointer}button[aria-pressed=true]{background:#146c43;border-color:#8bd8b0}button:focus-visible{outline:2px solid #a7d8e0}
+.controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}textarea{width:100%;min-height:76px;resize:vertical;white-space:pre-wrap}article{background:#1c2531;border:1px solid #425463;border-radius:10px;padding:10px;margin:9px 0;min-width:0}.title{color:#8ed5da;font-size:14px}.label{font-size:12px;color:#bbc9d6;margin:7px 0 3px}.sample{white-space:pre-wrap;overflow-wrap:anywhere;min-height:36px;padding:8px;border:1px solid #435260;border-radius:7px;line-height:1.8;font-size:18px;background:#151f2b;text-align:start}
+.legacy{unicode-bidi:plaintext}.fixed{unicode-bidi:normal}.pick{display:inline;font:inherit;line-height:inherit;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:baseline;unicode-bidi:normal;background:#465462;border:1px solid transparent;color:#fff;padding:0 2px;border-radius:3px}.pick[aria-pressed=true]{background:#146c43;border-color:#a3e4be;text-decoration:underline}.probe{position:absolute;visibility:hidden;pointer-events:none;white-space:pre-wrap}.ok{color:#a3e4be}.fail{color:#ff9aa5}.columns{display:grid;grid-template-columns:1fr;gap:6px}@media(min-width:650px){.columns{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style></head><body>
+<header><h1>مختبر اتجاه النص · 1.10</h1><button id="reset">استعادة الأمثلة</button></header>
+<p>قارن العرض العادي والتفاعلي القديم والتفاعلي المصحح. المس الكلمات المظللة؛ النص الأصلي لا يتغير.</p>
+<div class="controls"><label for="fallback">لغة النص المحايد:</label><select id="fallback"><option value="rtl">العربية</option><option value="ltr">English</option></select><label for="mode">العرض:</label><select id="mode"><option value="all">مقارنة الثلاثة</option><option value="plain">عادي</option><option value="old">تفاعلي قديم</option><option value="new">تفاعلي مصحح</option></select></div>
+<label for="custom">تجربة نص من اختيارك</label><textarea id="custom" dir="auto" maxlength="2000" placeholder="اكتب نصاً عربياً أو إنجليزياً…"></textarea>
+<div id="cases"></div><p id="result" role="status"></p>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const cases=[
+ ['كلمة عربية واحدة','شكراً.','شكراً','rtl'],
+ ['كلمة عربية ثانية','مرحباً.','مرحباً','rtl'],
+ ['كلمة إنجليزية واحدة','Thanks.','Thanks','ltr'],
+ ['عربي وأرقام عربية','انتظرتك لمدة ١٥ دقيقة.','١٥','rtl'],
+ ['عربي وأرقام إنجليزية','انتظرتك لمدة 15 دقيقة.','15','rtl'],
+ ['إنجليزي وأرقام إنجليزية','Wait for 15 minutes.','15','ltr'],
+ ['إنجليزي وأرقام عربية','Wait for ١٥ minutes.','١٥','ltr'],
+ ['رقم أولاً ثم عربي','2026 كان عاماً مميزاً.','2026','rtl'],
+ ['رقم أولاً ثم إنجليزي','٢٠٢٦ was a good year.','٢٠٢٦','ltr'],
+ ['أرقام فقط','12345','12345',null],
+ ['أرقام عربية فقط','١٢٣٤٥','١٢٣٤٥',null],
+ ['أقواس واسم عربي','(أحمد) وصل الآن.','أحمد','rtl'],
+ ['أقواس واسم إنجليزي','(Ahmed) arrived.','Ahmed','ltr'],
+ ['عربي مختلط بإنجليزي','حمّلت تطبيق SubHub اليوم.','SubHub','rtl'],
+ ['إنجليزي مختلط بعربي','Meet (أحمد) today.','أحمد','ltr'],
+ ['توقيت ونسبة','وصلت الساعة 08:30 وبلغت النسبة 50%.','08:30','rtl'],
+ ['توقيت إنجليزي','At 08:30, progress reached ٥٠٪.','٥٠٪','ltr'],
+ ['حوار عربي متعدد الأسطر','- أين كنت؟\n- وصلت الساعة ٨:٣٠.','٨:٣٠','rtl'],
+ ['حوار إنجليزي متعدد الأسطر','- Where were you?\n- I arrived at 8:30.','8:30','ltr'],
+ ['علامات محايدة','... (123) ...','123',null],
+ ['تشكيل وأقواس','حسناً، (أحمد) شكراً لك.','شكراً','rtl'],
+ ['كلمة عربية مظللة بالكامل','شكراً','شكراً','rtl'],
+ ['كلمة إنجليزية مظللة بالكامل','Hello','Hello','ltr']
+];
+const node=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
+// Let the browser implement Unicode first-strong on the complete unfragmented source.
+// The final sentinel supplies an explicit fallback when there is no strong character.
+function sourceDirection(text,fallback){
+ const probe=node('span','probe');probe.dir='auto';probe.textContent=text+(fallback==='rtl'?' ا':' A');document.body.append(probe);
+ const direction=getComputedStyle(probe).direction;probe.remove();return direction;
+}
+function segments(text,needle){
+ const at=needle?text.indexOf(needle):-1;
+ return at<0?[{text,pick:false}]:[{text:text.slice(0,at),pick:false},{text:needle,pick:true},{text:text.slice(at+needle.length),pick:false}];
+}
+function display(text,needle,kind,fallback){
+ const e=node('div','sample '+(kind==='new'?'fixed':'legacy'));
+ e.dir=kind==='new'?sourceDirection(text,fallback):'auto';
+ if(kind==='plain'){e.textContent=text;return e}
+ for(const part of segments(text,needle)){
+  if(!part.pick){e.append(document.createTextNode(part.text));continue}
+  const b=node('button','pick',part.text);b.type='button';b.setAttribute('aria-pressed','false');
+  b.onclick=()=>b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));e.append(b);
+ }
+ return e;
+}
+function firstWord(text){const m=text.match(/[\p{L}\p{M}\p{N}]+/u);return m?m[0]:text;}
+function addCase(parent,c,fallback,mode){
+ const [title,text,needle,expected]=c;
+ const card=node('article');card.append(node('div','title',title+' · '+(sourceDirection(text,fallback)==='rtl'?'RTL — يمين':'LTR — يسار')));
+ const cols=node('div','columns');const kinds=[['plain','العرض العادي'],['old','التفاعلي القديم'],['new','التفاعلي المصحح']];
+ for(const [kind,label] of kinds){if(mode!=='all'&&mode!==kind)continue;const wrap=node('div');wrap.append(node('div','label',label),display(text,needle,kind,fallback));cols.append(wrap);}
+ card.append(cols);parent.append(card);
+}
+function persist(){try{localStorage.setItem('directionLab',JSON.stringify({custom:$('custom').value,fallback:$('fallback').value,mode:$('mode').value}));}catch(e){}}
+function render(){const parent=$('cases');parent.replaceChildren();const fallback=$('fallback').value,mode=$('mode').value,t=$('custom').value;if(t)addCase(parent,['نصك الخاص',t,firstWord(t),null],fallback,mode);for(const c of cases)addCase(parent,c,fallback,mode);persist();}
+function selfTest(){
+ let checks=0,errors=[];
+ const check=(ok,name)=>{checks++;if(!ok)errors.push(name)};
+ for(const f of ['rtl','ltr'])for(const [title,text,needle,expected] of cases){
+  const want=expected||f;check(sourceDirection(text,f)===want,title+' direction '+f);
+  const e=display(text,needle,'new',f);document.body.append(e);
+  check(e.textContent===text,title+' exact source');check(getComputedStyle(e).direction===want,title+' computed direction');
+  check(getComputedStyle(e).textAlign==='start',title+' alignment');
+  const b=e.querySelector('button');if(b){const before=e.textContent;b.click();check(b.getAttribute('aria-pressed')==='true'&&e.textContent===before&&getComputedStyle(e).direction===want,title+' selection');}
+  if(needle===text&&b){const r=e.getBoundingClientRect(),br=b.getBoundingClientRect();check(want==='rtl'?r.right-br.right<r.width/2:br.left-r.left<r.width/2,title+' physical alignment');}
+  e.remove();
+ }
+ const result=$('result');result.className=errors.length?'fail':'ok';result.textContent=errors.length?'فشل: '+errors.join(' | '):'نجحت '+checks+' حالة تحقق آلية في محرك العرض.';
+ result.dataset.test=errors.length?'FAIL':'PASS';result.dataset.checks=String(checks);
+}
+try{const s=JSON.parse(localStorage.getItem('directionLab')||'{}');if(typeof s.custom==='string')$('custom').value=s.custom.slice(0,2000);if(['rtl','ltr'].includes(s.fallback))$('fallback').value=s.fallback;if(['all','plain','old','new'].includes(s.mode))$('mode').value=s.mode;}catch(e){}
+$('custom').addEventListener('input',render);$('fallback').addEventListener('change',render);$('mode').addEventListener('change',render);
+$('reset').onclick=()=>{$('custom').value='';$('fallback').value='rtl';$('mode').value='all';render();};
+render();selfTest();
+</script></body></html>

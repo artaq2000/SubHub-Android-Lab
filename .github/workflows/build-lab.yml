@@ -37,6 +37,12 @@ jobs:
         run: |
           javac -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java tests/ArabicLetterEditTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.ArabicLetterEditTest
+      - name: Test bidirectional WebView sample in Chromium
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$browser" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --allow-file-access-from-files --dump-dom "file://$PWD/app/src/main/assets/direction_lab.html" > /tmp/direction-lab-dom.html
+          grep -o 'data-test="[^"]*" data-checks="[^"]*"' /tmp/direction-lab-dom.html
+          grep -q 'data-test="PASS"' /tmp/direction-lab-dom.html
       - name: Build test APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
