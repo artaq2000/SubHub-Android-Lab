@@ -51,7 +51,7 @@ public final class NamesLabActivity extends Activity {
             reviewIndex=b.getInt("reviewIndex",-1);
         }
         ScrollView page=new ScrollView(this);root=column();root.setPadding(dp(8),dp(6),dp(8),dp(8));root.setBackgroundColor(BACK);page.setFillViewport(true);page.addView(root);setContentView(page);
-        LinearLayout top=row();TextView heading=text("فحص الأسماء — 1.14",16);heading.setTextColor(ACCENT);fill(top,heading);fill(top,button("رجوع",this::finish));root.addView(top);
+        LinearLayout top=row();TextView heading=text("فحص الأسماء — 1.15",16);heading.setTextColor(ACCENT);fill(top,heading);fill(top,button("رجوع",this::finish));root.addView(top);
         root.addView(text("١ — الاسم الصحيح",14));
         target=new EditText(this);target.setSingleLine(true);target.setTextColor(INK);target.setHintTextColor(ACCENT);target.setHint("اكتب الاسم الصحيح");target.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         target.setText(b==null?"جوناثان":b.getString("target","جوناثان"));target.setBackground(bg(PANEL,EDGE));root.addView(target,new LinearLayout.LayoutParams(-1,dp(46)));
