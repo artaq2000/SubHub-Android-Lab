@@ -59,25 +59,52 @@ final class NamesLabModel {
         if(style==1)return "("+n+")";if(style==2)return "\""+n+"\"";if(style==3)return "«"+n+"»";if(style==4)return n;
         return raw.substring(0,1)+n+raw.substring(raw.length()-1);
     }
-    static String replace(String s,Set<String> selected,String target,int style,boolean plain){
-        if(!candidate(target))return s;
-        List<Hit> all=hits(s);StringBuilder out=new StringBuilder();int at=0;
-        // Only exact reviewed marked variants are eligible; no auto-merge of similar names.
-        for(Hit h:all){out.append(s,at,h.start);out.append(selected.contains(h.raw)?format(h.raw,target,style):h.raw);at=h.end;}
-        out.append(s,at,s.length());String result=out.toString();
-        if(!plain||style==0||style==4)return result;
-        // Plain search is deliberately limited to the exact adopted spelling, not fuzzy matches.
-        Pattern word=Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}_])"+Pattern.quote(target)+"(?![\\p{L}\\p{M}\\p{N}_])");
-        Matcher matcher=word.matcher(result);
-        // Protect every marked block and formatting tag, even non-name phrases.
-        List<int[]> protectedRanges=new ArrayList<>();
-        for(Pattern p:new Pattern[]{MARKED,TAG}){Matcher mm=p.matcher(result);while(mm.find())protectedRanges.add(new int[]{mm.start(),mm.end()});}
-        out.setLength(0);at=0;
-        while(matcher.find()){
-            boolean protectedHit=false;for(int[] r:protectedRanges)if(r[0]<matcher.end()&&r[1]>matcher.start()){protectedHit=true;break;}
-            if(protectedHit)continue;
-            out.append(result,at,matcher.start()).append(format("("+target+")",target,style));at=matcher.end();
+    static final class Edit {
+        final int start,end,afterStart,afterEnd;
+        Edit(int s,int e,int as,int ae){start=s;end=e;afterStart=as;afterEnd=ae;}
+    }
+    static final class Review {
+        final String text;
+        final List<Edit> edits;
+        Review(String t,List<Edit> e){text=t;edits=Collections.unmodifiableList(e);}
+    }
+    private static final class Replacement {
+        final int start,end;final String text;
+        Replacement(int a,int b,String t){start=a;end=b;text=t;}
+    }
+    static Review review(String s,Set<String> selected,String target,int style,boolean plain){
+        List<Replacement> pending=new ArrayList<>();
+        if(!candidate(target))return new Review(s,new ArrayList<>());
+        // Only explicitly reviewed marked variants may change.
+        for(Hit h:hits(s)){
+            if(!selected.contains(h.raw))continue;
+            String replacement=format(h.raw,target,style);
+            if(!h.raw.equals(replacement))pending.add(new Replacement(h.start,h.end,replacement));
         }
-        return out.append(result,at,result.length()).toString();
+        // Plain matches are exact and cannot intersect any marked block or formatting tag.
+        if(plain&&style>=1&&style<=3){
+            Pattern word=Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}_])"+Pattern.quote(target)+"(?![\\p{L}\\p{M}\\p{N}_])");
+            List<int[]> protectedRanges=new ArrayList<>();
+            for(Pattern p:new Pattern[]{MARKED,TAG}){
+                Matcher mm=p.matcher(s);while(mm.find())protectedRanges.add(new int[]{mm.start(),mm.end()});
+            }
+            Matcher matcher=word.matcher(s);
+            while(matcher.find()){
+                boolean blocked=false;
+                for(int[] r:protectedRanges)if(r[0]<matcher.end()&&r[1]>matcher.start()){blocked=true;break;}
+                if(!blocked)pending.add(new Replacement(matcher.start(),matcher.end(),format("("+target+")",target,style)));
+            }
+        }
+        pending.sort(Comparator.comparingInt(r->r.start));
+        StringBuilder out=new StringBuilder();List<Edit> edits=new ArrayList<>();int at=0;
+        for(Replacement r:pending){
+            if(r.start<at)continue;
+            out.append(s,at,r.start);int afterStart=out.length();out.append(r.text);
+            edits.add(new Edit(r.start,r.end,afterStart,out.length()));at=r.end;
+        }
+        return new Review(out.append(s,at,s.length()).toString(),edits);
+    }
+    static String replace(String s,Set<String> selected,String target,int style,boolean plain){
+        return review(s,selected,target,style,plain).text;
     }
 }
