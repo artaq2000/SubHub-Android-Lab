@@ -9,6 +9,12 @@ public final class WordToolLayoutTest {
         check(WordToolLayout.rows(8)==4);
         check(WordToolLayout.occupiedRows(4,0)==1);
         check(!WordToolLayout.key("order",true).equals(WordToolLayout.key("order",false)));
+        check(WordToolLayout.defaultRows(true)==1);
+        check(WordToolLayout.defaultRows(false)==2);
+        for(int value=-3;value<=12;value++){
+            check(WordToolLayout.rows(value,true)>=1&&WordToolLayout.rows(value,true)<=2);
+            check(WordToolLayout.rows(value,false)==WordToolLayout.rows(value));
+        }
         for(int n=1;n<=30;n++)for(int r=1;r<=4;r++){
             int rows=WordToolLayout.occupiedRows(r,n),prev=-1;
             int[] used=new int[rows];
