@@ -217,6 +217,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     /** Toolbar commands never enter the floating word selection mode. */
     private void timelineAction(String action){
+        if("undo".equals(action)&&mode==1&&"deleted".equals(group)){undo(false);return;}
         if(mode==2||settings||deleteDraft!=null||"deleted".equals(group)){say("أنه التعديل المفتوح أولاً");return;}
         if(mode==3&&!finishInline(true))return;
         closeVideo();
@@ -298,7 +299,9 @@ public final class FloatingWindowsLabActivity extends Activity {
         final int at=cue;final String[] original={cues[at],cues[at+1]},work=original.clone();final long[] originalTimes=times.clone();
         if(LabTimelineActions.words(original[0]).length==0||LabTimelineActions.words(original[1]).length==0){say("لا يمكن نقل كلمات هذا السطر");return;}
         final int[] source={-1};final Set<Integer> selected=new LinkedHashSet<>();final ArrayDeque<String[]> localUndo=new ArrayDeque<>();
-        LinearLayout content=col();Dialog d=panelDialog("نقل الكلمات",content);
+        LinearLayout frame=col(),content=col();ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        int max=Math.max(dp(100),Math.min(dp(330),getResources().getDisplayMetrics().heightPixels-dp(115)));frame.addView(scroll,new LinearLayout.LayoutParams(-1,max));
+        Dialog d=panelDialog("نقل الكلمات",frame);
         final Runnable[] draw={null};
         draw[0]=()->{
             content.removeAllViews();
@@ -321,7 +324,7 @@ public final class FloatingWindowsLabActivity extends Activity {
                 boolean[] mask=new boolean[LabTimelineActions.words(work[source[0]]).length];
                 for(int index:selected)if(index>=0&&index<mask.length)mask[index]=true;
                 String[] next=LabTimelineActions.transfer(work[0],work[1],source[0],mask,before);
-                if(next==null){say("اترك كلمة على الأقل في السطر وراعِ طول النص");return;}
+                if(next==null){Toast.makeText(this,"اترك كلمة على الأقل في السطر وراعِ طول النص",Toast.LENGTH_SHORT).show();return;}
                 if(localUndo.size()>=30)localUndo.removeFirst();localUndo.addLast(work.clone());
                 work[0]=next[0];work[1]=next[1];source[0]=-1;selected.clear();draw[0].run();
             };
