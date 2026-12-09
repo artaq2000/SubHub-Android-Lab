@@ -1,7 +1,7 @@
 package com.artaq.subhublab;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.os.Bundle;
 import android.content.res.Configuration;
 import android.graphics.*;
@@ -27,7 +27,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private String[] cues=SAMPLES.clone();
     private int cue=0,first=-1,last=-1,letter=-1,mode=0,rowsDraft=2,sortPick=-1;
     private boolean landscape,settings,sorting,rangePicking,symbolBefore,writingDelete,internal,quickRange;
-    private int gridWidth=-1;private android.app.Dialog activeDialog;
+    private int gridWidth=-1;private Dialog activeDialog;
     private String group="",pendingMark="",draft="";
     private ArrayList<String> orderDraft;
     private final ArrayDeque<String[]> history=new ArrayDeque<>();
@@ -92,6 +92,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        loadAddedForms();
         if(b!=null){
             Bundle forms=b.getBundle("forms");if(forms!=null)for(String k:forms.keySet()){ArrayList<String> v=forms.getStringArrayList(k);if(v!=null)addedForms.put(k,v);}
             String[] a=b.getStringArray("cues");if(a!=null&&a.length>0)cues=a;
@@ -378,15 +379,15 @@ public final class FloatingWindowsLabActivity extends Activity {
             case "clearDiacritics":applyDelete(ReviewTextDelete.Action.DIACRITICS,false);break;
             case "undo":undoVideo();break;
             case "balance":String s=cues[cue];if(s.contains("\n")){commitKeepingSelection(s.replace('\n',' '),first,last);}else{int a=s.lastIndexOf(' ',s.length()/2),b=s.indexOf(' ',s.length()/2);int p=a<0?b:b<0?a:s.length()/2-a<b-s.length()/2?a:b;if(p>0)commitKeepingSelection(s.substring(0,p)+"\n"+s.substring(p+1),first,last);}break;
-            case "cut":new AlertDialog.Builder(this).setTitle("قص عند نهاية التحديد").setMessage("تقسيم النص التجريبي إلى سطرين").setNegativeButton("إلغاء",null).setPositiveButton("قص",(d,w)->cut()).show();break;
-            case "transfer":new AlertDialog.Builder(this).setTitle("نقل المحدد إلى السطر التالي").setNegativeButton("إلغاء",null).setPositiveButton("نقل",(d,w)->transfer()).show();break;
+            case "cut":confirmPanel("قص عند نهاية التحديد","تقسيم النص التجريبي إلى سطرين","قص",this::cut);break;
+            case "transfer":confirmPanel("نقل الكلمات","نقل المحدد إلى السطر التالي","نقل",this::transfer);break;
         }
     }
     private void cut(){String s=cues[cue];if(last<=0||last>=s.length())return;String a=s.substring(0,last).trim(),b=s.substring(last).trim();if(a.isEmpty()||b.isEmpty())return;remember();ArrayList<String> list=new ArrayList<>(Arrays.asList(cues));list.set(cue,a);list.add(cue+1,b);cues=list.toArray(new String[0]);refreshSelection(first,last);}
     private void transfer(){if(!valid()||cue+1>=cues.length){say("لا يوجد سطر تالٍ");return;}String s=cues[cue],selected=s.substring(first,last);ReviewTextDelete.Edit e=ReviewTextDelete.apply(s,first,last,ReviewTextDelete.Action.TEXT);if(e==null||!VideoWordEdit.hasVisibleText(e.text))return;String next=selected+" "+cues[cue+1];if(next.length()>400)return;remember();cues[cue]=e.text;cues[cue+1]=next;refreshSelection(e.start,e.end);}
     private void applyPair(String mark){
         String s=cues[cue].substring(first,last),left="paren".equals(mark)?"(":"\"",right="paren".equals(mark)?")":"\"";
-        if(s.startsWith("و")&&s.length()>1){new AlertDialog.Builder(this).setTitle("موضع الواو").setItems(new String[]{"و"+left+s.substring(1)+right,left+s+right},(d,i)->editSelection(i==0?"و"+UnifiedLabText.wrap(s.substring(1),left,right):UnifiedLabText.wrap(s,left,right))).setNegativeButton("إلغاء",(d,w)->showVideo()).show();}
+        if(s.startsWith("و")&&s.length()>1){LinearLayout content=col();Dialog d=panelDialog("موضع الواو",content);equalRow(content,chip("و"+left+s.substring(1)+right,CHIP,()->{d.dismiss();editSelection("و"+UnifiedLabText.wrap(s.substring(1),left,right));}));equalRow(content,chip(left+s+right,CHIP,()->{d.dismiss();editSelection(UnifiedLabText.wrap(s,left,right));}));}
         else editSelection(UnifiedLabText.wrap(s,left,right));
     }
     private TextView alternativeChip(String form){
@@ -403,7 +404,64 @@ public final class FloatingWindowsLabActivity extends Activity {
         t.setText(form);t.setTextColor(INK);t.setTextSize(13);t.setGravity(Gravity.CENTER);t.setMaxLines(2);t.setPadding(dp(3),0,dp(3),0);t.setBackground(bg(CHIP,EDGE,7));t.setOnClickListener(v->editSelection(form));return t;
     }
     private final Map<String,List<String>> addedForms=new HashMap<>();
-    private void addAlternative(){if(!valid())return;String key=cues[cue].substring(first,last);EditText e=new EditText(this);new AlertDialog.Builder(this).setTitle("إضافة صيغة").setView(e).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",(d,w)->{String v=e.getText().toString().trim();if(!v.isEmpty()&&!v.equals(key)){addedForms.computeIfAbsent(key,k->new ArrayList<>()).add(v);group="";showVideo();}}).show();}
+    private void loadAddedForms(){
+        try{
+            org.json.JSONObject data=new org.json.JSONObject(getPreferences(MODE_PRIVATE).getString("lab_added_forms","{}"));
+            Iterator<String> keys=data.keys();while(keys.hasNext()){
+                String k=keys.next();org.json.JSONArray values=data.optJSONArray(k);if(values==null)continue;
+                ArrayList<String> list=new ArrayList<>();for(int i=0;i<values.length();i++){String v=values.optString(i,"");if(!v.isEmpty()&&!list.contains(v))list.add(v);}if(!list.isEmpty())addedForms.put(k,list);
+            }
+        }catch(org.json.JSONException ignored){}
+    }
+    private boolean persistAddedForms(){
+        try{
+            org.json.JSONObject data=new org.json.JSONObject();
+            for(Map.Entry<String,List<String>> e:addedForms.entrySet())data.put(e.getKey(),new org.json.JSONArray(e.getValue()));
+            return getPreferences(MODE_PRIVATE).edit().putString("lab_added_forms",data.toString()).commit();
+        }catch(org.json.JSONException e){return false;}
+    }
+    private Dialog panelDialog(String title,LinearLayout content){
+        if(activeDialog!=null)activeDialog.dismiss();
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout panel=col();panel.setBackground(bg(PANEL,EDGE,12));panel.setPadding(dp(GAP),dp(GAP),dp(GAP),dp(GAP));
+        LinearLayout header=row();TextView caption=chip(title,PANEL,null);caption.setTextSize(16);caption.setBackgroundColor(Color.TRANSPARENT);
+        TextView x=chip("×",0xff652a30,dialog::dismiss);x.setTextColor(0xfffca5a5);x.setTextSize(20);
+        header.addView(caption,new LinearLayout.LayoutParams(0,dp(CELL),1));LinearLayout.LayoutParams xp=new LinearLayout.LayoutParams(dp(34),dp(CELL));xp.leftMargin=dp(GAP);header.addView(x,xp);panel.addView(header);
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(GAP);panel.addView(content,cp);
+        dialog.setContentView(panel);dialog.setCancelable(true);dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnDismissListener(d->{if(activeDialog==dialog)activeDialog=null;});activeDialog=dialog;
+        dialog.show();Window w=dialog.getWindow();if(w!=null){
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(Math.min(dp(360),getResources().getDisplayMetrics().widthPixels-dp(16)),-2);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }return dialog;
+    }
+    private void confirmPanel(String title,String message,String action,Runnable accepted){
+        LinearLayout content=col();TextView text=chip(message,PANEL,null);text.setBackgroundColor(Color.TRANSPARENT);text.setMaxLines(4);text.setPadding(dp(GAP),dp(GAP),dp(GAP),dp(GAP));content.addView(text,new LinearLayout.LayoutParams(-1,-2));
+        Dialog d=panelDialog(title,content);
+        equalRow(content,chip(action,GREEN,()->{d.dismiss();accepted.run();}),chip("إلغاء",CHIP,d::dismiss));
+    }
+    private void addAlternative(){
+        if(!valid()||settings)return;final int target=cue,a=first,b=last;final String key=cues[cue].substring(a,b);
+        LinearLayout content=col();EditText e=new EditText(this);e.setTextColor(INK);e.setHintTextColor(0xffa5b4c5);e.setHint("الصيغة الجديدة");e.setTextSize(17);e.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);e.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        e.setSingleLine(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT);e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN|android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        e.setBackground(bg(BG,0xff60b9be,8));e.setPadding(dp(GAP),dp(GAP),dp(GAP),dp(GAP));content.addView(e,new LinearLayout.LayoutParams(-1,dp(CELL)));
+        TextView error=chip("",PANEL,null);error.setTextColor(0xffffa5a5);error.setBackgroundColor(Color.TRANSPARENT);error.setVisibility(View.GONE);content.addView(error,new LinearLayout.LayoutParams(-1,-2));
+        Dialog d=panelDialog("إضافة صيغة",content);
+        Runnable submit=()->{
+            String v=e.getText().toString().trim();String problem=null;
+            if(v.isEmpty())problem="اكتب الصيغة أولاً";else if(v.equals(key))problem="الصيغة مطابقة للكلمة";else if(v.length()>400||cues[target].length()-(b-a)+v.length()>400)problem="الصيغة طويلة جداً";
+            else if(addedForms.getOrDefault(key,Collections.emptyList()).contains(v))problem="الصيغة موجودة بالفعل";
+            if(problem!=null){error.setText(problem);error.setVisibility(View.VISIBLE);return;}
+            if(mode!=1||cue!=target||!valid()||first!=a||last!=b||!cues[cue].substring(a,b).equals(key)){d.dismiss();return;}
+            List<String> forms=addedForms.computeIfAbsent(key,k->new ArrayList<>());forms.add(v);
+            if(!persistAddedForms()){forms.remove(v);error.setText("تعذر حفظ الصيغة");error.setVisibility(View.VISIBLE);return;}
+            ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(),0);d.dismiss();group="";showVideo();say("تمت إضافة الصيغة");
+        };
+        equalRow(content,chip("إضافة",GREEN,submit),chip("إلغاء",CHIP,d::dismiss));
+        e.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){submit.run();return true;}return false;});e.requestFocus();
+        e.post(()->{if(d.isShowing())((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(e,InputMethodManager.SHOW_IMPLICIT);});
+    }
     private void drawAlternatives(){
         String word=cues[cue].substring(first,last);String[] forms="تريد".equals(word)?new String[]{"تريدين","يريد"}:"أنت".equals(word)?new String[]{"أنتِ","أنتم"}:"أحمد".equals(word)?new String[]{"احمد"}:new String[0];
         LinkedHashSet<String> all=new LinkedHashSet<>(Arrays.asList(forms));all.addAll(addedForms.getOrDefault(word,Collections.emptyList()));
@@ -464,8 +522,9 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private void undoWriting(){if(draftUndo.isEmpty()||input==null)return;internal=true;try{input.setText(draftUndo.removeLast());input.setSelection(input.length());}finally{internal=false;}}
     private void saveWriting(){if(input==null)return;String s=input.getText().toString();if(s.length()>400||!VideoWordEdit.hasVisibleText(s)){say("النص فارغ أو طويل جداً");return;}commit(s);finishWriting();say("تم حفظ النص");}
-    private void closeWriting(){if(input!=null&&!cues[cue].equals(input.getText().toString()))new AlertDialog.Builder(this).setTitle("تعديلات غير محفوظة").setMessage("هل تريد تجاهل المسودة؟").setNegativeButton("متابعة الكتابة",null).setPositiveButton("تجاهل",(d,w)->finishWriting()).show();else finishWriting();}
+    private void closeWriting(){if(input!=null&&!cues[cue].equals(input.getText().toString()))confirmPanel("تعديلات غير محفوظة","هل تريد تجاهل المسودة؟","تجاهل",this::finishWriting);else finishWriting();}
     private void finishWriting(){if(input!=null)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);draftUndo.clear();closeVideo();}
+    @Override protected void onDestroy(){if(activeDialog!=null)activeDialog.dismiss();super.onDestroy();}
     @Override public void onBackPressed(){if(mode==2)closeWriting();else if(settings){discardSettings();group="";showVideo();}else if(mode==1)closeVideo();else super.onBackPressed();}
     private final class MarkView extends View{
         final int kind;final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG),rule=new Paint(Paint.ANTI_ALIAS_FLAG);final Rect bounds=new Rect(),scratch=new Rect();
