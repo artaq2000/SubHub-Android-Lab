@@ -38,6 +38,7 @@ final class LabSmartPair {
         if(pair!=null){
             // If only one word inside a compound name is selected, toggle the whole name.
             if(a>=pair.a&&b<=pair.b)return new int[]{pair.a,pair.b};
+            if(a+1==pair.a&&s.charAt(a)=='و'&&(b<=pair.b||s.substring(pair.b,b).matches("[،؛:,.!?؟…]+")))return new int[]{a,pair.b};
             if(a>=pair.a&&a<pair.b&&b>pair.b&&s.substring(pair.b,b).matches("[،؛:,.!?؟…]+"))return new int[]{pair.a,pair.b};
             if(a<pair.a||b>pair.b)return null;
         }
@@ -50,6 +51,7 @@ final class LabSmartPair {
     static String replacement(String raw,boolean quote,boolean wawOutside){
         if(raw==null||raw.isEmpty())return raw;
         char open=quote?'«':'(',close=quote?'»':')';
+        if(raw.length()>2&&raw.charAt(0)=='و'&&OPEN.indexOf(raw.charAt(1))>=0)return "و"+replacement(raw.substring(1),quote,false);
         int existing=OPEN.indexOf(raw.charAt(0));
         if(existing>=0&&raw.length()>1&&raw.charAt(raw.length()-1)==CLOSE.charAt(existing)){
             String inner=raw.substring(1,raw.length()-1);
