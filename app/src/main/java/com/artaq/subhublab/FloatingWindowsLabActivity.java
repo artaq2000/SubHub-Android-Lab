@@ -83,8 +83,8 @@ public final class FloatingWindowsLabActivity extends Activity {
         LinearLayout root=col();root.setBackgroundColor(BG);root.setPadding(dp(6),dp(4),dp(6),dp(4));setContentView(root);
         LinearLayout nav=row();nav.addView(chip("SubHub Lab 1.17 — النافذتان",PANEL,null),new LinearLayout.LayoutParams(0,dp(40),1));nav.addView(chip("المختبرات",CHIP,this::onBackPressed),new LinearLayout.LayoutParams(dp(82),dp(40)));root.addView(nav);
         stage=new FrameLayout(this);stage.setBackground(bg(0xff080d12,EDGE,8));root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout video=col();video.setGravity(Gravity.CENTER);stage.addView(video,new FrameLayout.LayoutParams(-1,-1));
-        TextView hint=chip("محاكاة الفيديو — المس كلمة من الترجمة",0xff080d12,null);video.addView(hint,new LinearLayout.LayoutParams(-1,dp(38)));
+        LinearLayout video=col();video.setGravity(Gravity.BOTTOM);root.addView(video,new LinearLayout.LayoutParams(-1,-2));
+        TextView hint=chip("محاكاة الفيديو — المس كلمة من الترجمة أدناه",0xff080d12,null);stage.addView(hint,new FrameLayout.LayoutParams(-1,dp(38),Gravity.CENTER));
         subtitle=new TextView(this);subtitle.setTextColor(Color.WHITE);subtitle.setTextSize(22);subtitle.setGravity(Gravity.CENTER);subtitle.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);subtitle.setPadding(dp(12),dp(12),dp(12),dp(12));
         subtitle.setBackgroundColor(0xff000000);video.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));subtitle.setOnTouchListener((v,e)->{
             if(e.getActionMasked()!=MotionEvent.ACTION_UP)return true;
@@ -98,6 +98,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         status=chip("",PANEL,null);status.setTextSize(12);root.addView(status,new LinearLayout.LayoutParams(-1,dp(34)));
         render();say("المس الكلمة لاختبار التحرير الذكي. الفيديو هنا محاكاة.");
         stage.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{if(window!=null&&(r-l!=or-ol||bt-t!=ob-ot))fit();});
+        root.getViewTreeObserver().addOnGlobalLayoutListener(()->{boolean compact=mode==2&&root.getHeight()<dp(330);int visibility=compact?View.GONE:View.VISIBLE;for(View v:new View[]{nav,video,nav2,status})if(v.getVisibility()!=visibility)v.setVisibility(visibility);});
         stage.post(()->{if(mode==2)showWriting(true);else if(mode==1&&valid())showVideo();else mode=0;});
     }
     @Override protected void onSaveInstanceState(Bundle b){
@@ -159,7 +160,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void storeGeometry(){if(window==null)return;String k=geometryKey();getPreferences(MODE_PRIVATE).edit().putInt(k+"w",wantedW).putInt(k+"h",wantedH).putInt(k+"x",wantedX).putInt(k+"y",wantedY).apply();}
     private void size(int delta){if(window==null)return;wantedW=Math.max(dp(220),window.getWidth()+dp(delta));wantedH=Math.max(dp(120),window.getHeight()+dp(delta));fit();storeGeometry();}
     private void head(){
-        bar.removeAllViews();TextView close=chip("×",RED,mode==2?this::closeWriting:this::closeVideo);bar.addView(close,new LinearLayout.LayoutParams(dp(42),-1));
+        bar.removeAllViews();TextView close=chip("×",RED,mode==2?this::closeWriting:()->{if(settings){discardSettings();showVideo();}else closeVideo();});bar.addView(close,new LinearLayout.LayoutParams(dp(42),-1));
         TextView move=chip("✥ تحريك",CHIP,null);bar.addView(move,new LinearLayout.LayoutParams(0,-1,1));move.setOnTouchListener(new View.OnTouchListener(){
             float x,y;int a,b;
             public boolean onTouch(View v,MotionEvent e){if(e.getActionMasked()==MotionEvent.ACTION_DOWN){x=e.getRawX();y=e.getRawY();FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)window.getLayoutParams();a=lp.leftMargin;b=lp.topMargin;return true;}
@@ -271,7 +272,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void showWriting(boolean restore){
         if(!restore){if(!valid())return;draft=cues[cue];draftUndo.clear();writingDelete=false;restoredA=first;restoredB=last;}
         removeWindow();mode=2;discardSettings();ensureWindow();head();
-        LinearLayout actions=col();body.addView(actions);Runnable rebuild=()->{actions.removeAllViews();strip(actions,Arrays.asList(chip("حفظ",GREEN,this::saveWriting),chip("حذف ذكي",writingDelete?RED:CHIP,()->{writingDelete=!writingDelete;rebuildWritingActions(actions);}),chip("تراجع",CHIP,this::undoWriting)),86);if(writingDelete)drawDelete(actions,true);};rebuild.run();
+        LinearLayout actions=col();body.addView(actions);rebuildWritingActions(actions);
         input=new EditText(this);input.setTextColor(INK);input.setTextSize(17);input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);input.setGravity(Gravity.RIGHT|Gravity.TOP);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
         input.setBackground(bg(BG,0xff60b9be,8));input.setPadding(dp(8),dp(6),dp(8),dp(6));input.setMinLines(2);input.setMaxLines(5);input.setText(draft);body.addView(input,new LinearLayout.LayoutParams(-1,-2));
         int a=Math.max(0,Math.min(input.length(),restoredA)),b=Math.max(0,Math.min(input.length(),restoredB));input.setSelection(Math.min(a,b),Math.max(a,b));
