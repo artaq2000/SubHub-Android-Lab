@@ -22,7 +22,7 @@ public final class NamesLabActivity extends Activity {
     private String[] cues=NamesLabModel.SAMPLE.clone(),previous;
     private String selected;
     private int style=1,reviewIndex=-1;
-    private LinearLayout root,items;
+    private LinearLayout root,items,previewActions;
     private EditText target;
     private TextView summary,undo,allFilter,similarFilter,adoptedLabel;
     private boolean similarOnly=true,expanded=false,ready=false;
@@ -50,8 +50,13 @@ public final class NamesLabActivity extends Activity {
             similarOnly=b.getBoolean("similar",true);expanded=b.getBoolean("expanded");style=Math.max(0,Math.min(4,b.getInt("style",1)));
             reviewIndex=b.getInt("reviewIndex",-1);
         }
-        ScrollView page=new ScrollView(this);root=column();root.setPadding(dp(8),dp(6),dp(8),dp(8));root.setBackgroundColor(BACK);page.setFillViewport(true);page.addView(root);setContentView(page);
-        LinearLayout top=row();TextView heading=text("فحص الأسماء — 1.15",16);heading.setTextColor(ACCENT);fill(top,heading);fill(top,button("رجوع",this::finish));root.addView(top);
+        LinearLayout screen=column();screen.setBackgroundColor(BACK);
+        ScrollView page=new ScrollView(this);root=column();root.setPadding(dp(8),dp(6),dp(8),dp(8));root.setBackgroundColor(BACK);page.setFillViewport(true);page.addView(root);
+        screen.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+        previewActions=row();previewActions.setPadding(dp(6),dp(5),dp(6),dp(5));previewActions.setBackground(bg(PANEL,EDGE));previewActions.setVisibility(View.GONE);
+        screen.addView(previewActions,new LinearLayout.LayoutParams(-1,-2));
+        setContentView(screen);
+        LinearLayout top=row();TextView heading=text("فحص الأسماء — 1.16",16);heading.setTextColor(ACCENT);fill(top,heading);fill(top,button("رجوع",this::finish));root.addView(top);
         root.addView(text("١ — الاسم الصحيح",14));
         target=new EditText(this);target.setSingleLine(true);target.setTextColor(INK);target.setHintTextColor(ACCENT);target.setHint("اكتب الاسم الصحيح");target.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         target.setText(b==null?"جوناثان":b.getString("target","جوناثان"));target.setBackground(bg(PANEL,EDGE));root.addView(target,new LinearLayout.LayoutParams(-1,dp(46)));
@@ -81,7 +86,7 @@ public final class NamesLabActivity extends Activity {
 
     private void render(){
         if(items==null)return;
-        items.removeAllViews();
+        items.removeAllViews();previewActions.removeAllViews();previewActions.setVisibility(View.GONE);
         Map<String,Integer> counts=NamesLabModel.counts(cues);
         String name=adopted();
         boolean valid=NamesLabModel.candidate(name);
@@ -89,19 +94,19 @@ public final class NamesLabActivity extends Activity {
         adoptedLabel.setTextColor(valid?GREEN:ACCENT);
         int plainCount=valid?NamesLabModel.plainCount(cues,name):0;
         if(plainCount>0)counts.put(name,plainCount);
-        if(selected!=null&&(!valid||!counts.containsKey(selected)||(similarOnly&&!NamesLabModel.similar(name,NamesLabModel.name(selected))))){selected=null;expanded=false;}
+        if(selected!=null&&(!valid||!counts.containsKey(selected)||(similarOnly&&!NamesLabModel.related(name,NamesLabModel.name(selected))))){selected=null;expanded=false;}
         mark(allFilter,!similarOnly);mark(similarFilter,similarOnly);
         int shown=0;
         for(Map.Entry<String,Integer> e:counts.entrySet()){
             String raw=e.getKey(),candidate=NamesLabModel.name(raw);
-            if(similarOnly&&(!valid||!NamesLabModel.similar(name,candidate)))continue;
+            if(similarOnly&&(!valid||!NamesLabModel.related(name,candidate)))continue;
             shown++;
             boolean checked=Objects.equals(selected,raw);
             LinearLayout card=column();card.setPadding(dp(3),dp(2),dp(3),dp(3));card.setBackground(bg(PANEL,checked?ACCENT:EDGE));
             LinearLayout line=row();
             RadioButton cb=new RadioButton(this);cb.setButtonTintList(ColorStateList.valueOf(ACCENT));cb.setChecked(checked);cb.setEnabled(valid);
             cb.setContentDescription("تحديد "+raw);line.addView(cb,new LinearLayout.LayoutParams(dp(42),dp(44)));
-            TextView label=text(raw,16);line.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            TextView label=text(raw+(NamesLabModel.compoundContains(candidate,name)?"  · اسم مركب":""),16);line.addView(label,new LinearLayout.LayoutParams(0,-2,1));
             String count=e.getValue()==1?"مرة واحدة":e.getValue()==2?"مرتان":e.getValue()+" مرات";
             TextView occurrences=text(count+(NamesLabModel.candidate(raw)?" · دون علامات":""),12);
             occurrences.setTextColor(ACCENT);line.addView(occurrences,new LinearLayout.LayoutParams(-2,-2));
@@ -153,10 +158,14 @@ public final class NamesLabActivity extends Activity {
             addComparison(card,"بعد",highlightEdits(next[index],reviews[index],true,GREEN));
             addCard(panel,card);
         }
-        LinearLayout actions=row();
-        TextView apply=button("اعتماد التغييرات ("+changed.size()+")",()->{
+        // Fixed actions outside the scrolling preview. Re-render clears stale callbacks.
+        final String[] source=cues;
+        TextView apply=button("اعتماد ("+changed.size()+")",()->{
+            if(cues!=source||!expanded||selected==null){render();return;}
             previous=cues.clone();cues=next;selected=null;expanded=false;render();
-        });mark(apply,true);fill(actions,apply);fill(actions,button("إلغاء",()->{expanded=false;render();}));panel.addView(actions);
+        });mark(apply,true);fill(previewActions,apply);
+        fill(previewActions,button("إلغاء",()->{expanded=false;render();}));
+        previewActions.setVisibility(View.VISIBLE);
     }
 
     private void addComparison(LinearLayout card,String label,CharSequence value){
@@ -181,7 +190,7 @@ public final class NamesLabActivity extends Activity {
         SpannableString out=new SpannableString(cue);
         String name=adopted();
         for(NamesLabModel.Hit hit:NamesLabModel.hits(cue)){
-            if(Objects.equals(selected,hit.raw)||NamesLabModel.similar(name,hit.name))
+            if(Objects.equals(selected,hit.raw)||NamesLabModel.related(name,hit.name))
                 out.setSpan(new ForegroundColorSpan(0xffffd65c),hit.start,hit.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return out;
