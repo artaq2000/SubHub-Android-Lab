@@ -63,6 +63,10 @@ jobs:
         run: |
           javac -encoding UTF-8 -cp /tmp/subhub-lab-tests -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/LabInlineEdit.java tests/LabInlineEditTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabInlineEditTest
+      - name: Test direct pair toggle and conversion
+        run: |
+          javac -encoding UTF-8 -cp /tmp/subhub-lab-tests -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/LabSmartPair.java tests/LabSmartPairTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabSmartPairTest
       - name: Test names review
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/NamesLabModel.java tests/NamesLabModelTest.java
