@@ -33,6 +33,9 @@ public final class FloatingWindowsLabActivity extends Activity {
     private FrameLayout stage,window;
     private LinearLayout body,bar,inside,controlRail,fixedControls;
     private boolean automaticHeight=true;
+    private String drawnPanel="";
+    private final ArrayList<Integer> restoreHorizontal=new ArrayList<>();
+    private int drawnStrip;
     private View gestureSurface;private TextView moveButton;private boolean unlocked;private ScrollView windowScroll;
     private TextView subtitle,status,number;
     private EditText input;
@@ -55,7 +58,8 @@ public final class FloatingWindowsLabActivity extends Activity {
         HorizontalScrollView sc=new HorizontalScrollView(this);sc.setFillViewport(true);sc.setHorizontalScrollBarEnabled(false);sc.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         LinearLayout r=row();for(View v:views)add(r,v,width,48);sc.addView(r,new FrameLayout.LayoutParams(-2,-1));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(3);parent.addView(sc,lp);
-        sc.post(()->sc.scrollTo(Math.max(0,r.getWidth()-sc.getWidth()),0));
+        final int index=drawnStrip++;final int offset=index<restoreHorizontal.size()?restoreHorizontal.get(index):0;
+        sc.post(()->sc.scrollTo(Math.max(0,r.getWidth()-sc.getWidth()-offset),0));
     }
     private void say(String text){status.setText(text);}
     private String key(String name){return WordToolLayout.key(name,landscape);}
@@ -133,7 +137,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         }
         first=a;last=b;group="";letter=-1;pendingMark="";mode=1;showVideo();
     }
-    private void removeWindow(){if(window!=null){stage.removeView(window);window=null;}body=null;bar=null;input=null;unlocked=false;}
+    private void removeWindow(){if(window!=null){stage.removeView(window);window=null;}body=null;bar=null;input=null;unlocked=false;drawnPanel="";restoreHorizontal.clear();drawnStrip=0;}
     private void closeVideo(){discardSettings();mode=0;group="";pendingMark="";rangePicking=false;first=last=letter=-1;removeWindow();if(subtitle!=null)render();}
     private String geometryKey(){return key(mode==2?"writing_v19":"video_v19");}
     private void ensureWindow(){
@@ -230,15 +234,20 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void settingsControls(boolean editing){
         LinearLayout r=row();
         TextView order=chip(sorting?"✓ تم":"ترتيب ⇄",sorting?0xff166534:CHIP,()->{if(sorting){sorting=false;sortPick=-1;}else{beginSettings();sorting=true;}showVideo();});
-        r.addView(order,new LinearLayout.LayoutParams(dp(72),dp(42)));View spacer=new View(this);r.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
+        int available=Math.min(stage.getWidth(),Math.max(dp(250),wantedW))-dp(settings?12:46);
+        boolean narrow=available<dp(238);
+        r.addView(order,new LinearLayout.LayoutParams(dp(narrow?60:72),dp(42)));View spacer=new View(this);r.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
         TextView plus=chip("+",0xff304353,()->{beginSettings();rowsDraft=WordToolLayout.rows(rowsDraft+1);showVideo();}),minus=chip("−",0xff304353,()->{beginSettings();rowsDraft=WordToolLayout.rows(rowsDraft-1);showVideo();});
         enabled(plus,rows()<4);enabled(minus,rows()>1);
-        r.addView(plus,new LinearLayout.LayoutParams(dp(32),dp(34)));TextView count=chip(arabic(rows()),PANEL,null);count.setBackgroundColor(Color.TRANSPARENT);r.addView(count,new LinearLayout.LayoutParams(dp(22),dp(34)));r.addView(minus,new LinearLayout.LayoutParams(dp(32),dp(34)));
-        TextView title=chip("عدد الصفوف",PANEL,null);title.setTextColor(0xff83cbd3);title.setBackgroundColor(Color.TRANSPARENT);r.addView(title,new LinearLayout.LayoutParams(dp(80),dp(42)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);fixedControls.addView(r,p);
+        r.addView(plus,new LinearLayout.LayoutParams(dp(narrow?28:32),dp(34)));TextView count=chip(arabic(rows()),PANEL,null);count.setBackgroundColor(Color.TRANSPARENT);r.addView(count,new LinearLayout.LayoutParams(dp(22),dp(34)));r.addView(minus,new LinearLayout.LayoutParams(dp(narrow?28:32),dp(34)));
+        TextView title=chip("عدد الصفوف",PANEL,null);title.setTextColor(0xff83cbd3);title.setBackgroundColor(Color.TRANSPARENT);r.addView(title,new LinearLayout.LayoutParams(dp(narrow?66:80),dp(42)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);fixedControls.addView(r,p);
     }
     private void showVideo(){
-        if(mode!=1||!valid())return;ensureWindow();head();fixedControls.removeAllViews();body.removeAllViews();windowScroll.scrollTo(0,0);render();
-        if(settings){settingsHeader();drawSettings();remeasure();return;}
+        if(mode!=1||!valid())return;ensureWindow();String panel=settings?(sorting?"sorting":"settings"):group;
+        boolean same=panel.equals(drawnPanel)&&body.getChildCount()>0;int vertical=same?windowScroll.getScrollY():0;restoreHorizontal.clear();drawnStrip=0;
+        if(same)for(int i=0;i<body.getChildCount();i++){View v=body.getChildAt(i);if(v instanceof HorizontalScrollView){HorizontalScrollView h=(HorizontalScrollView)v;View cells=h.getChildAt(0);restoreHorizontal.add(Math.max(0,cells.getWidth()-h.getWidth()-h.getScrollX()));}}
+        drawnPanel=panel;head();fixedControls.removeAllViews();body.removeAllViews();windowScroll.scrollTo(0,0);render();
+        if(settings){settingsHeader();drawSettings();remeasure();final ScrollView sc=windowScroll;sc.post(()->{if(windowScroll==sc)sc.scrollTo(0,vertical);});return;}
         TextView tools=chip("⇄ أدوات",group.equals("tools")?0xff17666c:0xff155761,()->{group=group.equals("tools")?"":"tools";pendingMark="";rangePicking=false;showVideo();});
         TextView addForm=chip("+ إضافة",0xff064e3b,this::addAlternative);
         equalRow(fixedControls,tools,addForm,actionEdit(),actionDelete());
@@ -250,7 +259,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             case "symbols":drawSigns();break;
             default:drawAlternatives();
         }
-        remeasure();
+        remeasure();final ScrollView sc=windowScroll;sc.post(()->{if(windowScroll==sc)sc.scrollTo(0,vertical);});
     }
     private void drawTools(){
         settingsControls(false);
