@@ -28,7 +28,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private int cue=0,first=-1,last=-1,letter=-1,mode=0,rowsDraft=2,sortPick=-1;
     private boolean landscape,settings,sorting,rangePicking,symbolBefore,writingDelete,internal,quickRange;
     private int gridWidth=-1;private Dialog activeDialog;
-    private String group="",pendingMark="",draft="";
+    private String group="",pendingMark="",draft="",deleteDraft;
     private ArrayList<String> orderDraft;
     private final ArrayDeque<String[]> history=new ArrayDeque<>();
     private final ArrayDeque<int[]> historySelection=new ArrayDeque<>();
@@ -40,7 +40,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private final ArrayList<Integer> restoreHorizontal=new ArrayList<>();
     private int drawnStrip;
     private View gestureSurface;private TextView moveButton;private boolean unlocked;private ScrollView windowScroll;
-    private TextView subtitle,status,number;
+    private TextView subtitle,status,number,emptyUndo;
     private EditText input;
     private int wantedW,wantedH,wantedX,wantedY;
     private String arabic(int n){StringBuilder out=new StringBuilder();for(char c:Integer.toString(n).toCharArray())out.append((char)(c-'0' + '٠'));return out.toString();}
@@ -95,18 +95,19 @@ public final class FloatingWindowsLabActivity extends Activity {
         loadAddedForms();
         if(b!=null){
             Bundle forms=b.getBundle("forms");if(forms!=null)for(String k:forms.keySet()){ArrayList<String> v=forms.getStringArrayList(k);if(v!=null)addedForms.put(k,v);}
-            String[] a=b.getStringArray("cues");if(a!=null&&a.length>0)cues=a;
+            String[] a=b.getStringArray("cues");if(a!=null)cues=a;
             cue=Math.max(0,Math.min(cues.length-1,b.getInt("cue")));mode=b.getInt("mode");first=b.getInt("first",-1);last=b.getInt("last",-1);
-            group=b.getString("group","");letter=b.getInt("letter",-1);draft=b.getString("draft","");writingDelete=b.getBoolean("writingDelete");
+            group=b.getString("group","");deleteDraft=b.getString("deleteDraft");letter=b.getInt("letter",-1);draft=b.getString("draft","");writingDelete=b.getBoolean("writingDelete");
             pendingMark=b.getString("pendingMark","");rangePicking=b.getBoolean("rangePicking");quickRange=b.getBoolean("quickRange");symbolBefore=b.getBoolean("symbolBefore");
             restoredA=b.getInt("a",-1);restoredB=b.getInt("b",-1);ArrayList<String> u=b.getStringArrayList("draftUndo");if(u!=null)draftUndo.addAll(u);
             int hn=b.getInt("historySize");for(int i=0;i<hn;i++){String[] h=b.getStringArray("h"+i);if(h!=null){history.add(h);int[] selection=b.getIntArray("hs"+i);historySelection.add(selection!=null&&selection.length==3?selection:new int[]{cue,first,last});}}
         }
         LinearLayout root=col();root.setBackgroundColor(BG);root.setPadding(dp(6),dp(4),dp(6),dp(4));setContentView(root);
-        LinearLayout nav=row();nav.addView(chip("SubHub Lab 1.22 — النافذتان",PANEL,null),new LinearLayout.LayoutParams(0,dp(40),1));nav.addView(chip("المختبرات",CHIP,this::onBackPressed),new LinearLayout.LayoutParams(dp(82),dp(40)));root.addView(nav);
+        LinearLayout nav=row();nav.addView(chip("SubHub Lab 1.23 — النافذتان",PANEL,null),new LinearLayout.LayoutParams(0,dp(40),1));nav.addView(chip("المختبرات",CHIP,this::onBackPressed),new LinearLayout.LayoutParams(dp(82),dp(40)));root.addView(nav);
         stage=new FrameLayout(this);stage.setBackground(bg(0xff080d12,EDGE,8));root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout video=col();video.setGravity(Gravity.BOTTOM);root.addView(video,new LinearLayout.LayoutParams(-1,-2));
         TextView hint=chip("محاكاة الفيديو — المس كلمة من الترجمة أدناه",0xff080d12,null);stage.addView(hint,new FrameLayout.LayoutParams(-1,dp(38),Gravity.CENTER));
+        emptyUndo=chip("تراجع عن الحذف",GREEN,this::undoVideo);stage.addView(emptyUndo,new FrameLayout.LayoutParams(dp(160),dp(CELL),Gravity.CENTER));emptyUndo.setVisibility(View.GONE);
         subtitle=new TextView(this);subtitle.setTextColor(Color.WHITE);subtitle.setTextSize(22);subtitle.setGravity(Gravity.CENTER);subtitle.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);subtitle.setPadding(dp(12),dp(12),dp(12),dp(12));
         subtitle.setBackgroundColor(0xff000000);video.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));subtitle.setOnTouchListener((v,e)->{
             if(e.getActionMasked()!=MotionEvent.ACTION_UP)return true;
@@ -121,32 +122,34 @@ public final class FloatingWindowsLabActivity extends Activity {
         render();say("المس الكلمة لاختبار التحرير الذكي. الفيديو هنا محاكاة.");
         stage.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{if(window!=null&&(r-l!=or-ol||bt-t!=ob-ot)){fit();if(mode==1&&gridWidth>=0&&gridWidth!=contentWidth())stage.post(()->{if(mode==1&&valid()&&gridWidth>=0&&gridWidth!=contentWidth())showVideo();});}});
         root.getViewTreeObserver().addOnGlobalLayoutListener(()->{boolean compact=mode==2&&root.getHeight()<dp(330);int visibility=compact?View.GONE:View.VISIBLE;for(View v:new View[]{nav,video,nav2,status})if(v.getVisibility()!=visibility)v.setVisibility(visibility);});
-        stage.post(()->{if(mode==2)showWriting(true);else if(mode==1&&valid())showVideo();else mode=0;});
+        stage.post(()->{if(mode==2&&cues.length>0)showWriting(true);else if(mode==1&&valid())showVideo();else if(mode==1&&"deleted".equals(group))showDeletedPanel();else{mode=0;render();}});
     }
     @Override protected void onSaveInstanceState(Bundle b){
         if(mode==2&&input!=null){draft=input.getText().toString();b.putInt("a",input.getSelectionStart());b.putInt("b",input.getSelectionEnd());}
-        super.onSaveInstanceState(b);Bundle forms=new Bundle();for(Map.Entry<String,List<String>> entry:addedForms.entrySet())forms.putStringArrayList(entry.getKey(),new ArrayList<>(entry.getValue()));b.putBundle("forms",forms);b.putStringArray("cues",cues);b.putInt("cue",cue);b.putInt("mode",mode);b.putInt("first",first);b.putInt("last",last);b.putInt("letter",letter);b.putString("group",group);
+        super.onSaveInstanceState(b);Bundle forms=new Bundle();for(Map.Entry<String,List<String>> entry:addedForms.entrySet())forms.putStringArrayList(entry.getKey(),new ArrayList<>(entry.getValue()));b.putBundle("forms",forms);b.putStringArray("cues",cues);b.putInt("cue",cue);b.putInt("mode",mode);b.putInt("first",first);b.putInt("last",last);b.putInt("letter",letter);b.putString("group",group);b.putString("deleteDraft",deleteDraft);
         b.putString("draft",draft);b.putBoolean("writingDelete",writingDelete);b.putString("pendingMark",pendingMark);b.putBoolean("rangePicking",rangePicking);b.putBoolean("quickRange",quickRange);b.putBoolean("symbolBefore",symbolBefore);
         b.putStringArrayList("draftUndo",new ArrayList<>(draftUndo));b.putInt("historySize",history.size());int n=0;for(String[] h:history)b.putStringArray("h"+n++,h);n=0;for(int[] h:historySelection)b.putIntArray("hs"+n++,h);
     }
-    private boolean valid(){return first>=0&&last>first&&last<=cues[cue].length();}
+    private boolean valid(){return cue>=0&&cue<cues.length&&first>=0&&last>first&&last<=cues[cue].length();}
     private void render(){
+        if(emptyUndo!=null)emptyUndo.setVisibility(cues.length==0&&mode==0&&!history.isEmpty()?View.VISIBLE:View.GONE);
+        if(cues.length==0){subtitle.setText("");number.setText("٠ / ٠");return;}
         SpannableString s=new SpannableString(cues[cue]);if(mode==1&&valid()){
             s.setSpan(new BackgroundColorSpan(0xff245d50),first,last,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if("diacritics".equals(group)&&letter>=0){List<ArabicLetterEdit.Range> a=VideoWordEdit.letters(cues[cue],first,last);if(letter<a.size()){ArabicLetterEdit.Range r=a.get(letter);s.setSpan(new BackgroundColorSpan(0xff2489a0),r.start,r.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}}
         }subtitle.setText(s);number.setText(arabic(cue+1)+" / "+arabic(cues.length));
     }
-    private void navigate(int step){if(mode==2){say("احفظ أو أغلق نافذة الكتابة أولاً");return;}closeVideo();cue=(cue+step+cues.length)%cues.length;render();}
+    private void navigate(int step){if(mode==2){say("احفظ أو أغلق نافذة الكتابة أولاً");return;}if(cues.length==0)return;closeVideo();cue=(cue+step+cues.length)%cues.length;render();}
     private void chooseAt(int offset){
-        String s=cues[cue];ArabicLetterEdit.Range r=ReviewTextDelete.wordAt(s,offset);if(r==null)return;
+        if(cues.length==0)return;String s=cues[cue];ArabicLetterEdit.Range r=ReviewTextDelete.wordAt(s,offset);if(r==null)return;
         // Include punctuation adjacent to a word, like the real video token selection.
         int a=r.start,b=r.end;while(a>0&&!Character.isWhitespace(s.charAt(a-1)))a--;while(b<s.length()&&!Character.isWhitespace(s.charAt(b)))b++;
-        if(settings)return;
+        if(settings||deleteDraft!=null)return;
         clearStatus();
         if(rangePicking&&valid()){
             first=Math.min(first,a);last=Math.max(last,b);rangePicking=false;letter=-1;
             if(!pendingMark.isEmpty()){String mark=pendingMark;pendingMark="";applyPair(mark);return;}
-            if(quickRange){quickRange=false;group="";applyDelete(ReviewTextDelete.Action.TEXT,false);showVideo();return;}
+            if(quickRange){quickRange=false;group="";applyDelete(ReviewTextDelete.Action.TEXT,false);if(valid())showVideo();return;}
             showVideo();return;
         }
         first=a;last=b;group="";letter=-1;pendingMark="";mode=1;showVideo();
@@ -157,7 +160,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(old!=null){old.setVisibility(View.GONE);stage.post(()->{if(old.getParent()==stage)stage.removeView(old);});}
     }
     private void closeVideo(){
-        mode=0;discardSettings();group="";pendingMark="";rangePicking=false;quickRange=false;first=last=letter=-1;removeWindow();if(subtitle!=null)render();
+        mode=0;deleteDraft=null;discardSettings();group="";pendingMark="";rangePicking=false;quickRange=false;first=last=letter=-1;removeWindow();if(subtitle!=null)render();
     }
     private void saveToolSettings(){
         if(mode!=1||!settings||sorting||orderDraft==null||window==null)return;
@@ -258,7 +261,9 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private String deleteChoice(boolean writing){return LabDeleteChoice.normalize(getPreferences(MODE_PRIVATE).getString(writing?"quick_delete_writing":"quick_delete_video",LabDeleteChoice.TEXT),writing);}
     private void runQuickDelete(boolean writing){
+        if(deleteDraft!=null){say("اضغط تم لاعتماد طريقة الحذف");return;}
         String choice=deleteChoice(writing);
+        if(LabDeleteChoice.LINE.equals(choice)){if(writing&&mode==2&&input!=null){input.setText("");input.setSelection(0);say("تم حذف نص المسودة — احفظ لاعتماد الحذف");}else if(!writing&&mode==1&&valid()&&!settings)deleteCurrentLine();return;}
         if(writing){if(mode!=2||input==null)return;ReviewTextDelete.Action a=LabDeleteChoice.action(choice);if(a!=null)applyDelete(a,true);return;}
         if(mode!=1||!valid()||settings)return;
         if(LabDeleteChoice.RANGE.equals(choice)){group="delete";pendingMark="";quickRange=true;rangePicking=true;showVideo();return;}
@@ -267,7 +272,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private TextView actionDelete(){
         TextView v=chip("حذف",0xff7f1d1d,()->runQuickDelete(false));
         v.setContentDescription("حذف سريع، اضغط مطولاً لتغيير الخيار");
-        v.setOnLongClickListener(w->{if(settings||mode!=1||!valid())return false;group="delete";rangePicking=false;quickRange=false;pendingMark="";showVideo();return true;});return v;
+        v.setOnLongClickListener(w->{if(settings||mode!=1||!valid())return false;if(deleteDraft!=null){deleteDraft=null;group="";}else{deleteDraft=deleteChoice(false);group="delete";}rangePicking=false;quickRange=false;pendingMark="";showVideo();return true;});return v;
     }
     private TextView actionEdit(){return chip("تعديل",0xff1e293b,()->showWriting(false));}
     private void settingsHeader(){
@@ -308,7 +313,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(same)for(int i=0;i<body.getChildCount();i++){View v=body.getChildAt(i);if(v instanceof HorizontalScrollView){HorizontalScrollView h=(HorizontalScrollView)v;View cells=h.getChildAt(0);restoreHorizontal.add(Math.max(0,cells.getWidth()-h.getWidth()-h.getScrollX()));}}
         drawnPanel=panel;gridWidth=-1;head();fixedControls.removeAllViews();body.removeAllViews();windowScroll.scrollTo(0,0);render();
         if(settings){settingsHeader();drawSettings();remeasure();final ScrollView sc=windowScroll;if(sc!=null)sc.post(()->{if(windowScroll==sc)sc.scrollTo(0,vertical);});return;}
-        TextView tools=chip("⇄ أدوات",group.equals("tools")?0xff17666c:0xff155761,()->{group=group.equals("tools")?"":"tools";pendingMark="";rangePicking=false;quickRange=false;showVideo();});
+        TextView tools=chip("⇄ أدوات",group.equals("tools")?0xff17666c:0xff155761,()->{deleteDraft=null;group=group.equals("tools")?"":"tools";pendingMark="";rangePicking=false;quickRange=false;showVideo();});
         TextView addForm=chip("+ إضافة",0xff064e3b,this::addAlternative);
         equalRow(fixedControls,tools,addForm,actionEdit(),actionDelete());
         if(rangePicking){equalRow(body,chip("المس آخر كلمة",GREEN,null),chip("إلغاء",CHIP,()->{rangePicking=false;quickRange=false;pendingMark="";showVideo();}));remeasure();return;}
@@ -354,7 +359,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private void remember(){if(history.size()>=30){history.removeFirst();historySelection.removeFirst();}history.addLast(cues.clone());historySelection.addLast(new int[]{cue,first,last});}
     private void refreshSelection(int a,int b){
-        int[] selection=LabSelection.after(cues[cue],a,b);first=selection[0];last=selection[1];letter=-1;pendingMark="";rangePicking=false;
+        if(cues.length==0){showDeletedPanel();return;}int[] selection=LabSelection.after(cues[cue],a,b);first=selection[0];last=selection[1];letter=-1;pendingMark="";rangePicking=false;
         if(!valid()){closeVideo();return;}mode=1;showVideo();
     }
     private void commitKeepingSelection(String next,int a,int b){if(commit(next))refreshSelection(a,b);}
@@ -366,7 +371,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void editSelection(String replacement){
         if(!valid())return;String before=cues[cue];String next=before.substring(0,first)+replacement+before.substring(last);commitKeepingSelection(next,first,first+replacement.length());
     }
-    private void undoVideo(){if(history.isEmpty()){say("لا يوجد تراجع");return;}cues=history.removeLast();int[] old=historySelection.removeLast();cue=Math.max(0,Math.min(old[0],cues.length-1));refreshSelection(old[1],old[2]);say("تم التراجع");}
+    private void undoVideo(){if(history.isEmpty()){say("لا يوجد تراجع");return;}cues=history.removeLast();int[] old=historySelection.removeLast();cue=Math.max(0,Math.min(old[0],cues.length-1));if("deleted".equals(group))group="";refreshSelection(old[1],old[2]);say("تم التراجع");}
     private void runTool(String id){
         if(!valid())return;
         switch(id){
@@ -469,28 +474,47 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(!chips.isEmpty()){gridWidth=contentWidth();int gap=dp(GAP),columns=LabWindowLayout.columns(gridWidth,gap,dp(60));stripPixels(body,chips,LabWindowLayout.cellWidth(gridWidth,gap,columns));}
     }
     private TextView choiceChip(String label,String value,boolean writing,Runnable refresh){
-        boolean selected=value.equals(deleteChoice(writing));
-        TextView v=chip((selected?"✓ ":"")+label,selected?0xff166534:CHIP,()->{
-            boolean ok=getPreferences(MODE_PRIVATE).edit().putString(writing?"quick_delete_writing":"quick_delete_video",value).commit();
-            if(!ok){say("تعذر حفظ خيار الحذف");return;}refresh.run();say("تم حفظ خيار الحذف السريع");
-        });
+        boolean selected=value.equals(deleteDraft);
+        TextView v=chip((selected?"✓ ":"")+label,selected?0xff166534:CHIP,()->{deleteDraft=value;refresh.run();});
         if(selected)v.setBackground(bg(0xff166534,0xff65d59a,7));
-        v.setContentDescription(label+(selected?"، الخيار الافتراضي":"، تعيين خيار افتراضي"));return v;
+        v.setContentDescription(label+(selected?"، محدد":"، اختيار"));return v;
     }
     private void drawDelete(LinearLayout into,boolean writing){
+        if(deleteDraft==null)deleteDraft=deleteChoice(writing);
         Runnable refresh=writing?()->rebuildWritingActions(into):this::showVideo;
         ArrayList<View> chips=new ArrayList<>();
         if(!writing)chips.add(choiceChip("تحديد عدة كلمات",LabDeleteChoice.RANGE,false,refresh));
         chips.add(choiceChip("حذف المحدد",LabDeleteChoice.TEXT,writing,refresh));
         chips.add(choiceChip("إزالة العلامات",LabDeleteChoice.MARKS,writing,refresh));
         chips.add(choiceChip("إزالة التشكيل",LabDeleteChoice.DIACRITICS,writing,refresh));
-        for(int i=0;i<chips.size();i+=2)equalRow(into,chips.subList(i,Math.min(i+2,chips.size())).toArray(new View[0]));
+        chips.add(choiceChip("حذف السطر كاملاً",LabDeleteChoice.LINE,writing,refresh));
+        for(int k=0;k<chips.size();k+=2)equalRow(into,chips.subList(k,Math.min(k+2,chips.size())).toArray(new View[0]));
+        LinearLayout r=row();TextView done=chip("✓ تم",0xff166534,()->{
+            if(deleteDraft==null)return;
+            if(!getPreferences(MODE_PRIVATE).edit().putString(writing?"quick_delete_writing":"quick_delete_video",deleteDraft).commit()){say("تعذر حفظ خيار الحذف");return;}
+            deleteDraft=null;if(writing)writingDelete=false;else group="";refresh.run();say("تم حفظ خيار الحذف السريع");
+        });
+        TextView cancel=chip("إلغاء",CHIP,()->{deleteDraft=null;if(writing)writingDelete=false;else group="";refresh.run();});
+        r.addView(guideIcon("delete"),new LinearLayout.LayoutParams(dp(34),dp(CELL)));
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(CELL),1);cp.leftMargin=dp(GAP);r.addView(cancel,cp);
+        LinearLayout.LayoutParams dpDone=new LinearLayout.LayoutParams(0,dp(CELL),1);dpDone.leftMargin=dp(GAP);r.addView(done,dpDone);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(GAP);into.addView(r,rp);
+    }
+    private void showDeletedPanel(){
+        mode=1;group="deleted";first=last=letter=-1;deleteDraft=null;ensureWindow();head();fixedControls.removeAllViews();body.removeAllViews();gridWidth=-1;
+        equalRow(fixedControls,chip("تراجع",GREEN,this::undoVideo));render();remeasure();
+    }
+    private void deleteCurrentLine(){
+        if(cue<0||cue>=cues.length)return;
+        remember();cues=LabDeleteChoice.removeLine(cues,cue);cue=Math.max(0,Math.min(cue,cues.length-1));
+        discardSettings();pendingMark="";rangePicking=quickRange=false;showDeletedPanel();say("تم حذف السطر — يمكنك التراجع");
     }
     private void applyDelete(ReviewTextDelete.Action action,boolean writing){
         if(writing?(mode!=2||input==null):(mode!=1||!valid()))return;
         String s=writing?input.getText().toString():cues[cue];int a=writing?input.getSelectionStart():first,b=writing?input.getSelectionEnd():last;
         ReviewTextDelete.Edit e=ReviewTextDelete.apply(s,a,b,action);if(e==null){say(action==ReviewTextDelete.Action.MARKS?"لا توجد علامات للإزالة":action==ReviewTextDelete.Action.DIACRITICS?"لا يوجد تشكيل للإزالة":"لا يوجد تحديد مناسب");return;}
-        if(!VideoWordEdit.hasVisibleText(e.text)){say("لا يمكن حذف السطر كاملاً");return;}
+        if(action==ReviewTextDelete.Action.TEXT&&!LabDeleteChoice.meaningful(e.text)){if(writing){input.setText("");input.setSelection(0);say("تم حذف نص المسودة");}else deleteCurrentLine();return;}
+        if(!VideoWordEdit.hasVisibleText(e.text)){say("لا يوجد نص متبقٍ");return;}
         if(writing){input.setText(e.text);input.setSelection(e.start,e.end);say("تم تعديل المسودة");}else if(commit(e.text)){if("delete".equals(group))group="";refreshSelection(e.start,e.end);say(action==ReviewTextDelete.Action.TEXT?"تم الحذف":"تمت الإزالة");}
     }
     private void drawMarks(){
@@ -505,7 +529,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         ArrayList<View> chips=new ArrayList<>();for(String s:SIGNS){TextView v=chip(s,CHIP,()->{if("( )".equals(s)||"\" \"".equals(s)){applyPair("( )".equals(s)?"paren":"quote");return;}String old=cues[cue],next=VideoWordEdit.insertSign(old,first,last,s,symbolBefore);if(commit(next)){last+=next.length()-old.length();showVideo();}});v.setTextSize(20);chips.add(v);}strip(body,chips,48);
     }
     private void showWriting(boolean restore){
-        if(!restore){if(!valid())return;draft=cues[cue];draftUndo.clear();writingDelete=false;restoredA=first;restoredB=last;}
+        if(!restore){deleteDraft=null;if(!valid())return;draft=cues[cue];draftUndo.clear();writingDelete=false;restoredA=first;restoredB=last;}
         removeWindow();mode=2;discardSettings();ensureWindow();head();
         LinearLayout actions=col();body.addView(actions);rebuildWritingActions(actions);
         input=new EditText(this);input.setTextColor(INK);input.setTextSize(17);input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);input.setGravity(Gravity.RIGHT|Gravity.TOP);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
@@ -516,16 +540,16 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private void rebuildWritingActions(LinearLayout actions){
         actions.removeAllViews();TextView delete=chip("حذف",writingDelete?RED:CHIP,()->runQuickDelete(true));
-        delete.setOnLongClickListener(v->{writingDelete=!writingDelete;rebuildWritingActions(actions);return true;});
+        delete.setOnLongClickListener(v->{writingDelete=!writingDelete;deleteDraft=writingDelete?deleteChoice(true):null;rebuildWritingActions(actions);return true;});
         equalRow(actions,chip("حفظ",GREEN,this::saveWriting),delete,chip("تراجع",CHIP,this::undoWriting));
         if(writingDelete)drawDelete(actions,true);remeasure();
     }
     private void undoWriting(){if(draftUndo.isEmpty()||input==null)return;internal=true;try{input.setText(draftUndo.removeLast());input.setSelection(input.length());}finally{internal=false;}}
-    private void saveWriting(){if(input==null)return;String s=input.getText().toString();if(s.length()>400||!VideoWordEdit.hasVisibleText(s)){say("النص فارغ أو طويل جداً");return;}commit(s);finishWriting();say("تم حفظ النص");}
+    private void saveWriting(){if(input==null)return;String s=input.getText().toString();if(s.length()>400){say("النص طويل جداً");return;}if(!LabDeleteChoice.meaningful(s)){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);draftUndo.clear();removeWindow();mode=1;deleteCurrentLine();return;}commit(s);finishWriting();say("تم حفظ النص");}
     private void closeWriting(){if(input!=null&&!cues[cue].equals(input.getText().toString()))confirmPanel("تعديلات غير محفوظة","هل تريد تجاهل المسودة؟","تجاهل",this::finishWriting);else finishWriting();}
     private void finishWriting(){if(input!=null)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);draftUndo.clear();closeVideo();}
     @Override protected void onDestroy(){if(activeDialog!=null)activeDialog.dismiss();super.onDestroy();}
-    @Override public void onBackPressed(){if(mode==2)closeWriting();else if(settings){discardSettings();group="";showVideo();}else if(mode==1)closeVideo();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(mode==2&&writingDelete){writingDelete=false;deleteDraft=null;if(body!=null&&body.getChildCount()>0)rebuildWritingActions((LinearLayout)body.getChildAt(0));}else if(mode==1&&deleteDraft!=null){deleteDraft=null;group="";showVideo();}else if(mode==2)closeWriting();else if(settings){discardSettings();group="";showVideo();}else if(mode==1)closeVideo();else super.onBackPressed();}
     private final class MarkView extends View{
         final int kind;final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG),rule=new Paint(Paint.ANTI_ALIAS_FLAG);final Rect bounds=new Rect(),scratch=new Rect();
         MarkView(int k){super(FloatingWindowsLabActivity.this);kind=k;setBackground(bg(CHIP,EDGE,8));setContentDescription(MARK_NAMES[k]);ink.setTypeface(Typeface.DEFAULT);ink.setColor(INK);}
