@@ -20,6 +20,14 @@ public final class VideoWordEditTest {
         check(VideoWordEdit.hasVisibleText("<i>أحمد</i>"));
         check(VideoWordEdit.insertSign("😀",1,2,"!",false).equals("😀"));
         check(VideoWordEdit.insertSign("<i></i>",0,7,"!",false).equals("<i></i>"));
+        String marked="مُحَ";
+        check(VideoWordEdit.toggleLetter(marked,0,marked.length(),1,0).equals("مُح"));
+        check(VideoWordEdit.toggleLetter(marked,0,marked.length(),1,2).equals("مُحِ"));
+        String shadda="حًّ";
+        check(VideoWordEdit.toggleLetter(shadda,0,shadda.length(),0,0).equals("حَّ"));
+        check(VideoWordEdit.toggleLetter(shadda,0,shadda.length(),0,4).equals("حً"));
+        check(VideoWordEdit.toggleLetter(shadda,0,shadda.length(),0,3).equals("حْ"));
+        check(VideoWordEdit.toggleLetter(shadda,0,shadda.length(),0,-1).equals("ح"));
         System.out.println("VideoWordEdit: "+checks+" checks passed");
     }
 }
