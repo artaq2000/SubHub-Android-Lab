@@ -24,6 +24,15 @@ final class LabDirectEdit {
         Matcher m=TAG.matcher(s);while(m.find())if(a<m.end()&&b>m.start())return null;
         return new int[]{a,b};
     }
+    /** A tap on the initial waw explicitly adjusts selection; normal word taps keep it intact. */
+    static int[] wawSelection(String text,int offset,int a,int b,int first,int last){
+        if(text==null||a<0||b<=a||b>text.length()||offset!=a||text.charAt(a)!='و')return new int[]{a,b};
+        int next=a+1;while(next<b&&ArabicLetterEdit.combining(text.codePointAt(next)))next+=Character.charCount(text.codePointAt(next));
+        if(next==b)return new int[]{a,b};
+        if(first==a&&last==b)return new int[]{next,b};
+        if(first==next&&last==b)return new int[]{a,b};
+        return new int[]{a,next};
+    }
     static ReviewTextDelete.Edit delete(String s,int a,int b){
         if(s==null||a<0||b<=a||b>s.length())return null;
         if(a>0&&Character.isLowSurrogate(s.charAt(a))||b<s.length()&&Character.isLowSurrogate(s.charAt(b)))return null;
