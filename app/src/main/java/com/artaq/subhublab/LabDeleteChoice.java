@@ -19,6 +19,7 @@ final class LabDeleteChoice {
         if(value==null)return false;
         String clean=value.replaceAll("<[^<>\\n]+>|\\{\\\\[^{}\\n]*\\}","");
         return clean.codePoints().anyMatch(cp->{
+            if("♪♫♬♩".indexOf(cp)>=0)return false;
             int type=Character.getType(cp);
             return Character.isLetterOrDigit(cp)||type==Character.OTHER_SYMBOL||type==Character.MATH_SYMBOL||type==Character.CURRENCY_SYMBOL;
         });
