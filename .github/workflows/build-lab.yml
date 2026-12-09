@@ -41,6 +41,12 @@ jobs:
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java app/src/main/java/com/artaq/subhublab/UnifiedLabText.java tests/UnifiedLabTextTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.UnifiedLabTextTest
+      - name: Test shared two-window text and row engines
+        run: |
+          javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java app/src/main/java/com/artaq/subhublab/ReviewTextDelete.java app/src/main/java/com/artaq/subhublab/WordToolLayout.java app/src/main/java/com/artaq/subhublab/VideoWordEdit.java tests/ReviewTextDeleteTest.java tests/WordToolLayoutTest.java tests/VideoWordEditTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.ReviewTextDeleteTest
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.WordToolLayoutTest
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.VideoWordEditTest
       - name: Test names review
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/NamesLabModel.java tests/NamesLabModelTest.java
