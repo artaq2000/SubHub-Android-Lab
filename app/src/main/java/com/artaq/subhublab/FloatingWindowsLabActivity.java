@@ -215,18 +215,127 @@ public final class FloatingWindowsLabActivity extends Activity {
         SeekBar seek=new SeekBar(this);seek.setMax(100);seek.setProgress(25);seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff83a5b7));mediaPane.addView(seek,new LinearLayout.LayoutParams(-1,dp(26)));timelineSeek=seek;
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){if(cues.length>0&&mode==0){cue=Math.min(cues.length-1,b.getProgress()*cues.length/101);render();}}public void onProgressChanged(SeekBar b,int p,boolean user){}});
     }
+    /** Toolbar commands never enter the floating word selection mode. */
     private void timelineAction(String action){
         if(mode==2||settings||deleteDraft!=null||"deleted".equals(group)){say("أنه التعديل المفتوح أولاً");return;}
         if(mode==3&&!finishInline(true))return;
-        if("undo".equals(action)){undo(false);return;}
-        if("add".equals(action)){int at=cues.length==0?0:cue+1;long[] nextTimes=LabTimeline.insert(times,at);if(nextTimes==null){say("لا توجد مساحة زمنية كافية لإضافة سطر");return;}remember();ArrayList<String> list=new ArrayList<>(Arrays.asList(cues));list.add(at,"نص جديد");cues=list.toArray(new String[0]);times=nextTimes;cue=at;showInline(at,false,true);return;}
-        if(cues.length==0)return;
-        if("line".equals(action)){deleteCurrentLine();return;}
-        if("merge".equals(action)){if(cue+1>=cues.length){say("لا يوجد سطر تالٍ");return;}String joined=cues[cue]+" "+cues[cue+1];if(joined.length()>400){say("النص طويل جداً");return;}remember();cues[cue]=joined;cues=LabDeleteChoice.removeLine(cues,cue+1);times=LabTimeline.merge(times,cue);closeVideo();say("تم دمج النصين تجريبياً");return;}
-        if(!valid()){first=0;last=cues[cue].length();}
-        mode=1;group="";if("cut".equals(action)&&last>=cues[cue].length()){say("حدد كلمة فوق الفيديو أولاً للقص");showVideo();return;}
-        if("transfer".equals(action)&&first==0&&last==cues[cue].length()){say("حدد الكلمات المراد نقلها أولاً");showVideo();return;}
-        runTool(action);
+        closeVideo();
+        switch(action){
+            case "undo":undo(false);return;
+            case "add":{
+                int at=cues.length==0?0:cue+1;long[] nextTimes=LabTimeline.insert(times,at);
+                if(nextTimes==null){say("لا توجد مساحة زمنية كافية لإضافة سطر");return;}
+                remember();ArrayList<String> list=new ArrayList<>(Arrays.asList(cues));list.add(at,"نص جديد");
+                cues=list.toArray(new String[0]);times=nextTimes;cue=at;render();say("تمت إضافة سطر — التراجع متاح");return;
+            }
+        }
+        if(cues.length==0){say("لا يوجد سطر محدد");return;}
+        switch(action){
+            case "line":{
+                remember();cues=LabDeleteChoice.removeLine(cues,cue);times=LabTimeline.remove(times,cue);
+                cue=Math.max(0,Math.min(cue,cues.length-1));render();say("تم حذف السطر — التراجع متاح");break;
+            }
+            case "merge":openTimelineMerge();break;
+            case "cut":openTimelineCut();break;
+            case "transfer":openTimelineTransfer();break;
+            case "balance":applyTimelineText(LabTimelineActions.balance(cues[cue]),"تمت موازنة السطر");break;
+            case "music":applyTimelineText(UnifiedLabText.music(cues[cue]),"تم تعديل علامات الأغنية");break;
+        }
+    }
+    private void applyTimelineText(String next,String message){
+        if(commit(next)){render();say(message+" — التراجع متاح");}
+        else say("لم يتغير السطر");
+    }
+    private boolean sameToolbarCue(int at,String original,long[] originalTimes){
+        return mode==0&&cue==at&&at>=0&&at<cues.length&&original.equals(cues[at])&&Arrays.equals(times,originalTimes);
+    }
+    private void openTimelineMerge(){
+        if(cue+1>=cues.length){say("لا يوجد سطر تالٍ للدمج");return;}
+        final int at=cue;final String original=cues[at],following=cues[at+1];final long[] originalTimes=times.clone();
+        LinearLayout content=col();Dialog d=panelDialog("دمج",content);
+        for(boolean dialogue:new boolean[]{false,true}){
+            TextView button=chip(dialogue?"دمج حوار":"دمج مع السطر التالي",CHIP,()->{
+                if(!sameToolbarCue(at,original,originalTimes)||at+1>=cues.length||!following.equals(cues[at+1])){d.dismiss();say("تغيّر السطر — أعد فتح الأداة");return;}
+                String next=LabTimelineActions.merge(original,following,dialogue);
+                if(next==null){say("تعذّر الدمج");return;}
+                remember();cues[at]=next;cues=LabDeleteChoice.removeLine(cues,at+1);times=LabTimeline.merge(times,at);
+                d.dismiss();render();say("تم الدمج — التراجع متاح");
+            });
+            equalRow(content,button);
+        }
+    }
+    private void openTimelineCut(){
+        final int at=cue;final String original=cues[at];final long[] originalTimes=times.clone();
+        String[] words=LabTimelineActions.words(original);
+        if(words.length<2){say("لا يوجد موضع صالح للقص");return;}
+        LinearLayout content=col();Dialog d=panelDialog("قص",content);
+        equalRow(content,chip("قص عند المنتصف التجريبي",CHIP,()->finishTimelineCut(d,at,original,originalTimes,(words.length-1)/2,false)));
+        TextView choose=chip("قص كلمة — اختر آخر كلمة",PANEL,null);choose.setBackgroundColor(Color.TRANSPARENT);equalRow(content,choose);
+        ArrayList<View> buttons=new ArrayList<>();
+        for(int i=0;i<words.length-1;i++){final int end=i;buttons.add(chip(words[i],CHIP,()->finishTimelineCut(d,at,original,originalTimes,end,false)));}
+        strip(content,buttons,104);
+        equalRow(content,chip("فصل المتحدثين",CHIP,()->{
+            d.dismiss();LinearLayout parts=col();Dialog dialog=panelDialog("فصل المتحدثين — اختر نهاية كلام الأول",parts);
+            ArrayList<View> options=new ArrayList<>();
+            for(int i=0;i<words.length-1;i++){final int end=i;options.add(chip(words[i],CHIP,()->finishTimelineCut(dialog,at,original,originalTimes,end,true)));}
+            strip(parts,options,104);
+        }));
+    }
+    private void finishTimelineCut(Dialog dialog,int at,String original,long[] originalTimes,int end,boolean dialogue){
+        if(!sameToolbarCue(at,original,originalTimes)){dialog.dismiss();say("تغيّر السطر — أعد فتح الأداة");return;}
+        String[] parts=LabTimelineActions.split(original,end);if(parts==null){say("لا يوجد موضع صالح للقص");return;}
+        if(dialogue){
+            String next=LabTimelineActions.merge(parts[0],parts[1],true);
+            if(next!=null&&commit(next)){dialog.dismiss();render();say("تم فصل المتحدثين دون تغيير التوقيت");}else say("تعذّر فصل المتحدثين");
+            return;
+        }
+        long[] nextTimes=LabTimeline.split(times,at);if(nextTimes==null){say("التوقيت أقصر من أن يُقسّم");return;}
+        remember();ArrayList<String> list=new ArrayList<>(Arrays.asList(cues));list.set(at,parts[0]);list.add(at+1,parts[1]);
+        cues=list.toArray(new String[0]);times=nextTimes;dialog.dismiss();render();say("تم القص عند منتصف التوقيت التجريبي — التراجع متاح");
+    }
+    private void openTimelineTransfer(){
+        if(cue+1>=cues.length){say("لا يوجد سطر تالٍ لنقل الكلمات");return;}
+        final int at=cue;final String[] original={cues[at],cues[at+1]},work=original.clone();final long[] originalTimes=times.clone();
+        if(LabTimelineActions.words(original[0]).length==0||LabTimelineActions.words(original[1]).length==0){say("لا يمكن نقل كلمات هذا السطر");return;}
+        final int[] source={-1};final Set<Integer> selected=new LinkedHashSet<>();final ArrayDeque<String[]> localUndo=new ArrayDeque<>();
+        LinearLayout content=col();Dialog d=panelDialog("نقل الكلمات",content);
+        final Runnable[] draw={null};
+        draw[0]=()->{
+            content.removeAllViews();
+            for(int r=0;r<2;r++){
+                final int line=r;TextView title=chip(r==0?"السطر الحالي":"السطر التالي",PANEL,null);title.setBackgroundColor(Color.TRANSPARENT);
+                title.setTextColor(0xff83cbd3);content.addView(title,new LinearLayout.LayoutParams(-1,dp(24)));
+                String[] words=LabTimelineActions.words(work[r]);ArrayList<View> chips=new ArrayList<>();
+                for(int i=0;i<words.length;i++){
+                    final int index=i;boolean picked=source[0]==line&&selected.contains(i);
+                    chips.add(chip(words[i],picked?GREEN:CHIP,()->{
+                        if(source[0]!=line){selected.clear();source[0]=line;}
+                        if(!selected.add(index))selected.remove(index);
+                        if(selected.isEmpty())source[0]=-1;draw[0].run();
+                    }));
+                }
+                strip(content,chips,88);
+            }
+            java.util.function.Consumer<Boolean> move=before->{
+                if(source[0]<0||selected.isEmpty())return;
+                boolean[] mask=new boolean[LabTimelineActions.words(work[source[0]]).length];
+                for(int index:selected)if(index>=0&&index<mask.length)mask[index]=true;
+                String[] next=LabTimelineActions.transfer(work[0],work[1],source[0],mask,before);
+                if(next==null){say("اترك كلمة على الأقل في السطر وراعِ طول النص");return;}
+                if(localUndo.size()>=30)localUndo.removeFirst();localUndo.addLast(work.clone());
+                work[0]=next[0];work[1]=next[1];source[0]=-1;selected.clear();draw[0].run();
+            };
+            TextView before=chip("نقل إلى البداية",GREEN,()->move.accept(true)),after=chip("نقل إلى النهاية",GREEN,()->move.accept(false));
+            enabled(before,source[0]>=0);enabled(after,source[0]>=0);equalRow(content,before,after);
+            TextView undo=chip("تراجع",CHIP,()->{if(!localUndo.isEmpty()){String[] previous=localUndo.removeLast();work[0]=previous[0];work[1]=previous[1];source[0]=-1;selected.clear();draw[0].run();}});
+            enabled(undo,!localUndo.isEmpty());
+            equalRow(content,chip("حفظ ✓",GREEN,()->{
+                if(!sameToolbarCue(at,original[0],originalTimes)||at+1>=cues.length||!original[1].equals(cues[at+1])){d.dismiss();say("تغيّر السطران — أعد فتح الأداة");return;}
+                if(!Arrays.equals(work,original)){remember();cues[at]=work[0];cues[at+1]=work[1];}
+                d.dismiss();render();say("تم حفظ نقل الكلمات دون تغيير التوقيت");
+            }),undo);
+        };
+        draw[0].run();
     }
     private void drawCueList(){
         if(cueList==null||landscape)return;int oldScroll=cueScroll.getScrollY();cueList.removeAllViews();inlineInput=null;
@@ -536,14 +645,15 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(same)for(int i=0;i<fixedControls.getChildCount();i++){View v=fixedControls.getChildAt(i);if(v instanceof HorizontalScrollView){HorizontalScrollView h=(HorizontalScrollView)v;View cells=h.getChildAt(0);restoreHorizontal.add(Math.max(0,cells.getWidth()-h.getWidth()-h.getScrollX()));}}
         drawnPanel=panel;gridWidth=-1;head();fixedControls.removeAllViews();body.removeAllViews();windowScroll.scrollTo(0,0);render();
         if(!settings&&!rangePicking&&("diacritics".equals(group)||"symbols".equals(group))){if("diacritics".equals(group))drawMarks();else drawSigns();remeasure();return;}
+        TextView edit=chip("تعديل",CHIP,()->showWriting(false));
         TextView delete=actionDelete(),undo=chip("↶ تراجع",CHIP,()->{group="";pendingMark="";rangePicking=quickRange=false;undoVideo();});
         TextView reorder=chip(settings?"✓ تم":"ترتيب ⇄",settings?GREEN:0xff155761,()->{
             if(settings){saveToolSettings();return;}
             deleteDraft=null;group="";pendingMark="";rangePicking=quickRange=false;beginSettings();showVideo();
         });
         reorder.setOnLongClickListener(v->{showGuide("tools");return true;});
-        enabled(delete,!settings&&!rangePicking);enabled(undo,!settings&&deleteDraft==null&&!history.isEmpty());enabled(reorder,deleteDraft==null&&!rangePicking);
-        equalRow(fixedControls,delete,undo,reorder);
+        enabled(edit,!settings&&!rangePicking&&deleteDraft==null);enabled(delete,!settings&&!rangePicking);enabled(undo,!settings&&deleteDraft==null&&!history.isEmpty());enabled(reorder,deleteDraft==null&&!rangePicking);
+        equalRow(fixedControls,delete,edit,undo,reorder);
         drawToolRow();
         if(settings)say("اختر أداة ثم مكانها — اضغط تم للحفظ أو × للإلغاء");
         else if(rangePicking)say("المس آخر كلمة لتحديد النطاق");
