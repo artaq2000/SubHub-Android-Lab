@@ -17,6 +17,16 @@ public final class LabInlineEditTest {
         eq(LabInlineEdit.next(2,3,1),-1);
         eq(LabInlineEdit.next(0,0,1),-1);
         eq(LabInlineEdit.next(0,3,0),-1);
+        eq(LabInlineEdit.shouldDelete(""),true);
+        eq(LabInlineEdit.shouldDelete("  ! "),true);
+        eq(LabInlineEdit.shouldDelete("أحمد"),false);
+        eq(LabInlineEdit.shouldDelete(null),false);
+        eq(LabInlineEdit.shouldDelete("!".repeat(401)),false);
+        eq(LabInlineEdit.afterDelete(2,1,3),1);
+        eq(LabInlineEdit.afterDelete(0,1,3),0);
+        eq(LabInlineEdit.afterDelete(1,1,3),-1);
+        eq(LabInlineEdit.afterDelete(0,0,1),-1);
+        eq(LabInlineEdit.afterDelete(3,1,3),-1);
         System.out.println("LabInlineEdit: "+checks+" checks passed");
     }
 }
