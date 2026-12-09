@@ -298,7 +298,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         e.setBackground(bg(0xff192737,0xff70cfc1,7));e.setPadding(dp(8),dp(6),dp(8),dp(6));e.setText(draft);
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-1,-1);p.setMargins(dp(4),dp(4),dp(4),dp(4));videoPane.addView(e,p);
         int a=restoredA<0?e.length():Math.max(0,Math.min(e.length(),restoredA)),b=restoredB<0?a:Math.max(0,Math.min(e.length(),restoredB));e.setSelection(Math.min(a,b),Math.max(a,b));
-        e.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int count,int after){if(!internal){if(draftUndo.size()>=50)draftUndo.removeFirst();draftUndo.addLast(t.toString());}}public void onTextChanged(CharSequence t,int st,int before,int count){}public void afterTextChanged(Editable t){draft=t.toString();}});
+        e.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int count,int after){if(!internal){if(draftUndo.size()>=50)draftUndo.removeFirst();draftUndo.addLast(t.toString());}}public void onTextChanged(CharSequence t,int st,int before,int count){}public void afterTextChanged(Editable t){draft=t.toString();if(timelineStrip!=null)timelineStrip.invalidate();}});
     }
     private final class TimelineStrip extends View{
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final TextPaint letters=new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -342,7 +342,7 @@ public final class FloatingWindowsLabActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                     if(!active)return true;active=false;getParent().requestDisallowInterceptTouchEvent(false);
                     int g=gesture;long[] result=preview;preview=null;invalidate();
-                    if(g==LabTimeline.SCROLL){int target=LabTimeline.scrollTarget(base,cues.length,dx,cell());if(target!=cue)pickTimeline(target,false);}
+                    if(g==LabTimeline.SCROLL){int target=LabTimeline.scrollTarget(base,cues.length,dx,cell());if(Math.abs(dx)>ViewConfiguration.get(getContext()).getScaledTouchSlop()&&target!=cue)pickTimeline(target,false);}
                     else if(g!=LabTimeline.TAP){if(!timelineLocked&&result!=null&&!Arrays.equals(times,result)){remember();times=result;closeVideo();cue=hit;render();say("تم تعديل التوقيت — التراجع متاح");}}
                     else if(hit>=0&&Math.abs(e.getY()-downY)<=ViewConfiguration.get(getContext()).getScaledTouchSlop()&&edge==0){performClick();pickTimeline(hit,hit==cue);}
                     return true;
@@ -353,7 +353,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private void pickTimeline(int target,boolean edit){
         if(target<0||target>=cues.length)return;
-        if(mode==3){showInline(target,false,true);return;}
+        if(mode==3){if(target==cue&&inlineInput!=null){inlineInput.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(inlineInput,InputMethodManager.SHOW_IMPLICIT);}else showInline(target,false,true);return;}
         closeVideo();cue=target;render();
         if(edit)showInline(target,false,true);else say("تم تحديد السطر — المس نصه للتحرير");
     }
@@ -368,7 +368,8 @@ public final class FloatingWindowsLabActivity extends Activity {
             if(quickRange){quickRange=false;group="";showVideo();say("تم تحديد الكلمات — اضغط حذف");return;}
             showVideo();return;
         }
-        first=a;last=b;group="";letter=-1;pendingMark="";drawnPanel="new-selection";mode=1;showVideo();
+        int[] selected=LabDirectEdit.wawSelection(s,offset,a,b,mode==1?first:-1,mode==1?last:-1);
+        first=selected[0];last=selected[1];group="";letter=-1;pendingMark="";drawnPanel="new-selection";mode=1;showVideo();
     }
     private void removeWindow(){
         final FrameLayout old=window;window=null;body=null;bar=null;input=null;inside=null;fixedControls=null;windowScroll=null;gestureSurface=null;controlRail=null;moveButton=null;
@@ -487,7 +488,6 @@ public final class FloatingWindowsLabActivity extends Activity {
         v.setContentDescription("حذف المحدد مباشرةً، اضغط مطولاً لتحديد نطاق");
         v.setOnLongClickListener(w->{if(settings||mode!=1||!valid())return false;group="";pendingMark="";quickRange=rangePicking=true;showVideo();say("المس آخر كلمة ثم اضغط حذف");return true;});return v;
     }
-    private TextView actionEdit(){return chip("تعديل",0xff1e293b,()->showWriting(false));}
     private View guideIcon(String section){
         View icon=new View(this){
             final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -517,7 +517,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             "الصف الثاني يجمع الأدوات والبدائل؛ مرّر أفقياً عند الحاجة.",
             "اضغط ترتيب، ثم المس الأداة ومكانها الجديد، أو اسحبها.",
             "اضغط تم لحفظ الترتيب. إلغاء أو × يعيدان الترتيب السابق.",
-            "اضغط الأقواس أو التنصيص لإضافة العلامة أو إزالتها، أو مطولاً لتحديد عدة كلمات."
+            "حدد الكلمات ثم اضغط الأقواس أو التنصيص. المس الواو في أول الكلمة لتغيير تحديدها دون نافذة إضافية."
         };
         LinearLayout content=col(),list=col();
         for(int i=0;i<steps.length;i++){
@@ -536,14 +536,14 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(same)for(int i=0;i<fixedControls.getChildCount();i++){View v=fixedControls.getChildAt(i);if(v instanceof HorizontalScrollView){HorizontalScrollView h=(HorizontalScrollView)v;View cells=h.getChildAt(0);restoreHorizontal.add(Math.max(0,cells.getWidth()-h.getWidth()-h.getScrollX()));}}
         drawnPanel=panel;gridWidth=-1;head();fixedControls.removeAllViews();body.removeAllViews();windowScroll.scrollTo(0,0);render();
         if(!settings&&!rangePicking&&("diacritics".equals(group)||"symbols".equals(group))){if("diacritics".equals(group))drawMarks();else drawSigns();remeasure();return;}
-        TextView delete=actionDelete(),edit=actionEdit(),undo=chip("↶ تراجع",CHIP,()->{group="";pendingMark="";rangePicking=quickRange=false;undoVideo();});
+        TextView delete=actionDelete(),undo=chip("↶ تراجع",CHIP,()->{group="";pendingMark="";rangePicking=quickRange=false;undoVideo();});
         TextView reorder=chip(settings?"✓ تم":"ترتيب ⇄",settings?GREEN:0xff155761,()->{
             if(settings){saveToolSettings();return;}
             deleteDraft=null;group="";pendingMark="";rangePicking=quickRange=false;beginSettings();showVideo();
         });
         reorder.setOnLongClickListener(v->{showGuide("tools");return true;});
-        enabled(delete,!settings&&!rangePicking);enabled(edit,!settings&&deleteDraft==null&&!rangePicking);enabled(undo,!settings&&deleteDraft==null&&!history.isEmpty());enabled(reorder,deleteDraft==null&&!rangePicking);
-        equalRow(fixedControls,delete,edit,undo,reorder);
+        enabled(delete,!settings&&!rangePicking);enabled(undo,!settings&&deleteDraft==null&&!history.isEmpty());enabled(reorder,deleteDraft==null&&!rangePicking);
+        equalRow(fixedControls,delete,undo,reorder);
         drawToolRow();
         if(settings)say("اختر أداة ثم مكانها — اضغط تم للحفظ أو × للإلغاء");
         else if(rangePicking)say("المس آخر كلمة لتحديد النطاق");
@@ -571,7 +571,7 @@ public final class FloatingWindowsLabActivity extends Activity {
                     group="";runTool(id);
                 });
                 enabled(c,deleteDraft==null&&!rangePicking);
-                if("paren".equals(id)||"quote".equals(id))c.setOnLongClickListener(v->{if(!valid()||settings||deleteDraft!=null||rangePicking)return false;group="";quickRange=false;pendingMark=id;rangePicking=true;showVideo();return true;});
+                
                 chips.add(c);
             }
         }
@@ -615,14 +615,9 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void transfer(){if(!valid()||cue+1>=cues.length){say("لا يوجد سطر تالٍ");return;}String s=cues[cue],selected=s.substring(first,last);ReviewTextDelete.Edit e=ReviewTextDelete.apply(s,first,last,ReviewTextDelete.Action.TEXT);if(e==null||!VideoWordEdit.hasVisibleText(e.text))return;String next=selected+" "+cues[cue+1];if(next.length()>400)return;remember();cues[cue]=e.text;cues[cue+1]=next;refreshSelection(e.start,e.end);}
     private void applyPair(String mark){
         if(!valid())return;
-        String old=cues[cue];int[] bounds=LabSmartPair.bounds(old,first,last);
-        if(bounds==null){say("تعذر تحديد عبارة متوازنة؛ اختر الكلمات المطلوبة");showVideo();return;}
-        first=bounds[0];last=bounds[1];String raw=old.substring(first,last);boolean quote="quote".equals(mark);
-        if(LabSmartPair.enclosing(old,first,last)==null&&raw.startsWith("و")&&raw.length()>1){
-            String outside=LabSmartPair.replacement(raw,quote,true),inside=LabSmartPair.replacement(raw,quote,false);
-            LinearLayout content=col();Dialog d=panelDialog("موضع الواو",content);
-            equalRow(content,chip(outside,CHIP,()->{d.dismiss();editSelection(outside);}),chip(inside,CHIP,()->{d.dismiss();editSelection(inside);}));
-        }else editSelection(LabSmartPair.replacement(raw,quote,false));
+        ReviewTextDelete.Edit edit=LabSmartPair.direct(cues[cue],first,last,"quote".equals(mark));
+        if(edit==null){say("حدد كلمة أو نطاقاً متوازناً");showVideo();return;}
+        commitKeepingSelection(edit.text,edit.start,edit.end);
     }
     private TextView alternativeChip(String form){
         TextView t=new TextView(this){
@@ -730,6 +725,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(mode==3&&!finishInline(true))return;
         LinearLayout content=col();Dialog d=panelDialog("القائمة",content);
         equalRow(content,chip("إعدادات النوافذ والتنبيهات",CHIP,()->{d.dismiss();showNoticeSettings();}));
+        TextView writing=chip("نافذة الكتابة",CHIP,()->{d.dismiss();showWriting(false);});enabled(writing,mode==1&&valid()&&!settings&&!rangePicking);equalRow(content,writing);
         TextView dictionary=chip("القاموس — إضافة صيغة للكلمة",CHIP,()->{d.dismiss();addAlternative();});enabled(dictionary,mode==1&&valid()&&!settings&&deleteDraft==null);equalRow(content,dictionary);
         TextView undo=chip("تراجع عن آخر تعديل",CHIP,()->{d.dismiss();if(mode!=2&&mode!=3&&!settings){deleteDraft=null;hideDeleteNoticeDraft=false;undo(false);}});
         enabled(undo,mode!=2&&mode!=3&&!settings&&!history.isEmpty());equalRow(content,undo);
