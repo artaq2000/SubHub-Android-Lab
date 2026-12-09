@@ -59,6 +59,10 @@ jobs:
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java app/src/main/java/com/artaq/subhublab/ReviewTextDelete.java app/src/main/java/com/artaq/subhublab/LabDeleteChoice.java tests/LabDeleteChoiceTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabDeleteChoiceTest
+      - name: Test inline editor save and navigation guards
+        run: |
+          javac -encoding UTF-8 -cp /tmp/subhub-lab-tests -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/LabInlineEdit.java tests/LabInlineEditTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabInlineEditTest
       - name: Test names review
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/NamesLabModel.java tests/NamesLabModelTest.java
