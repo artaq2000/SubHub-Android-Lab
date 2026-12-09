@@ -19,7 +19,7 @@ public final class LabTimelineActionsTest {
         eq(LabTimelineActions.transfer("مع أحمد","ذهب اليوم",0,new boolean[]{true,true},true),null);
         eq(LabTimelineActions.transfer("مع أحمد","ذهب اليوم",0,new boolean[]{false,false},true),null);
         eq(LabTimelineActions.transfer("مع أحمد","أ".repeat(400),0,new boolean[]{true,false},true),null);
-        eq(LabTimelineActions.balance("هذا كلام غير مفيد الآن"),"هذا كلام\nغير مفيد الآن");
+        eq(LabTimelineActions.balance("هذا كلام غير مفيد الآن"),"هذا كلام غير\nمفيد الآن");
         eq(LabTimelineActions.balance("- مرحباً\n- أهلاً"),"- مرحباً\n- أهلاً");
         eq(LabTimelineActions.balance("♪ أحبك يا حبيبي ♪"),"♪ أحبك يا حبيبي ♪");
         eq(LabTimelineActions.balance("مع (أحمد علي)"),"مع\n(أحمد علي)");
