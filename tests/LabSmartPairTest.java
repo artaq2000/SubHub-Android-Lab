@@ -8,6 +8,7 @@ public final class LabSmartPairTest {
         if(r==null)return null;
         return text.substring(0,r[0])+LabSmartPair.replacement(text.substring(r[0],r[1]),quote,outside)+text.substring(r[1]);
     }
+    static String direct(String s,int a,int b,boolean quote){ReviewTextDelete.Edit e=LabSmartPair.direct(s,a,b,quote);return e==null?null:e.text;}
     public static void main(String[] args){
         eq(apply("أحمد!",0,5,false,false),"(أحمد)!");
         eq(apply("(أحمد)!",0,7,false,false),"أحمد!");
@@ -27,6 +28,16 @@ public final class LabSmartPairTest {
         eq(apply("<i>أحمد</i>",3,7,false,false),null);
         eq(apply("!",0,1,false,false),null);
         eq(apply("أحمد",0,0,false,false),null);
+        eq(direct("وأحمد",1,5,false),"و(أحمد)");
+        eq(direct("وأحمد",0,5,false),"(وأحمد)");
+        eq(direct("و(أحمد)",0,7,false),"(وأحمد)");
+        eq(direct("و(أحمد)",2,6,false),"وأحمد");
+        eq(direct("مع (أحمد علي)!",4,8,true),"مع «أحمد علي»!");
+        String all="وقال «فيجاي سالغاونكار» اليوم.";
+        eq(direct(all,0,all.length(),false),"(وقال فيجاي سالغاونكار اليوم).");
+        eq(direct(all,0,all.length(),true),"«وقال فيجاي سالغاونكار اليوم».");
+        eq(direct("(أحمد علي)",0,10,false),"أحمد علي");
+        eq(direct("وليد",0,4,false),"(وليد)");
         System.out.println("LabSmartPair: "+checks+" checks passed");
     }
 }
