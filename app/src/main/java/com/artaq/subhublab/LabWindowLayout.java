@@ -16,6 +16,15 @@ final class LabWindowLayout {
         int c=Math.max(1,columns);
         return Math.max(1,(width-Math.max(0,gap)*(c-1))/c);
     }
+    // One settings row, with identical positions in preview and sorting.
+    // Minimum sizes are preserved; only exceptionally narrow windows scroll horizontally.
+    static int[] settingsWidths(int available,int gap,int actionMin,int guide,int step,int count,int titleMin,int cell){
+        int fixed=guide+2*step+count+6*gap;
+        int total=Math.max(available,fixed+2*actionMin+titleMin);
+        int action=Math.max(actionMin,Math.min(cell,(total-fixed-titleMin)/2));
+        int title=total-fixed-2*action;
+        return new int[]{action,guide,action,step,count,step,title};
+    }
     static int rowCount(int configured,int count,int columns){
         return Math.max(1,Math.min(WordToolLayout.rows(configured),(Math.max(1,count)+Math.max(1,columns)-1)/Math.max(1,columns)));
     }
