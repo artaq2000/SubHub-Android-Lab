@@ -31,7 +31,8 @@ public final class FloatingWindowsLabActivity extends Activity {
     private final ArrayDeque<String[]> history=new ArrayDeque<>();
     private final ArrayDeque<String> draftUndo=new ArrayDeque<>();
     private FrameLayout stage,window;
-    private LinearLayout body,bar,inside,controlRail;
+    private LinearLayout body,bar,inside,controlRail,fixedControls;
+    private boolean automaticHeight=true;
     private View gestureSurface;private TextView moveButton;private boolean unlocked;private ScrollView windowScroll;
     private TextView subtitle,status,number;
     private EditText input;
@@ -69,8 +70,9 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private String id(String s){return s.startsWith("-")?s.substring(1):s;}
     private String label(String id){int i=Arrays.asList(IDS).indexOf(id);return i<0?id:LABELS[i];}
-    private void beginSettings(){if(orderDraft==null){rowsDraft=rows();orderDraft=order();}settings=true;}
-    private void discardSettings(){orderDraft=null;sorting=false;settings=false;sortPick=-1;}
+    private void beginSettings(){if(orderDraft==null){rowsDraft=rows();orderDraft=order();}settings=true;clearStatus();}
+    private void discardSettings(){orderDraft=null;sorting=false;settings=false;sortPick=-1;clearStatus();}
+    private void clearStatus(){if(status!=null)say("المس الكلمة لاختبار التحرير الذكي.");}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -84,7 +86,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             int hn=b.getInt("historySize");for(int i=0;i<hn;i++){String[] h=b.getStringArray("h"+i);if(h!=null)history.add(h);}
         }
         LinearLayout root=col();root.setBackgroundColor(BG);root.setPadding(dp(6),dp(4),dp(6),dp(4));setContentView(root);
-        LinearLayout nav=row();nav.addView(chip("SubHub Lab 1.18 — النافذتان",PANEL,null),new LinearLayout.LayoutParams(0,dp(40),1));nav.addView(chip("المختبرات",CHIP,this::onBackPressed),new LinearLayout.LayoutParams(dp(82),dp(40)));root.addView(nav);
+        LinearLayout nav=row();nav.addView(chip("SubHub Lab 1.19 — النافذتان",PANEL,null),new LinearLayout.LayoutParams(0,dp(40),1));nav.addView(chip("المختبرات",CHIP,this::onBackPressed),new LinearLayout.LayoutParams(dp(82),dp(40)));root.addView(nav);
         stage=new FrameLayout(this);stage.setBackground(bg(0xff080d12,EDGE,8));root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout video=col();video.setGravity(Gravity.BOTTOM);root.addView(video,new LinearLayout.LayoutParams(-1,-2));
         TextView hint=chip("محاكاة الفيديو — المس كلمة من الترجمة أدناه",0xff080d12,null);stage.addView(hint,new FrameLayout.LayoutParams(-1,dp(38),Gravity.CENTER));
@@ -122,7 +124,8 @@ public final class FloatingWindowsLabActivity extends Activity {
         String s=cues[cue];ArabicLetterEdit.Range r=ReviewTextDelete.wordAt(s,offset);if(r==null)return;
         // Include punctuation adjacent to a word, like the real video token selection.
         int a=r.start,b=r.end;while(a>0&&!Character.isWhitespace(s.charAt(a-1)))a--;while(b<s.length()&&!Character.isWhitespace(s.charAt(b)))b++;
-        if(orderDraft!=null){say("احفظ إعدادات الأدوات أو ألغها أولاً");return;}
+        if(settings)return;
+        clearStatus();
         if(rangePicking&&valid()){
             first=Math.min(first,a);last=Math.max(last,b);rangePicking=false;letter=-1;
             if(!pendingMark.isEmpty()){String mark=pendingMark;pendingMark="";applyPair(mark);return;}
@@ -132,16 +135,17 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private void removeWindow(){if(window!=null){stage.removeView(window);window=null;}body=null;bar=null;input=null;unlocked=false;}
     private void closeVideo(){discardSettings();mode=0;group="";pendingMark="";rangePicking=false;first=last=letter=-1;removeWindow();if(subtitle!=null)render();}
-    private String geometryKey(){return key(mode==2?"writing_v18":"video_v18");}
+    private String geometryKey(){return key(mode==2?"writing_v19":"video_v19");}
     private void ensureWindow(){
         if(window!=null)return;
         String k=geometryKey();android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);
-        wantedW=p.getInt(k+"w",dp(landscape?370:340));wantedH=p.getInt(k+"h",-1);wantedX=p.getInt(k+"x",-1);wantedY=p.getInt(k+"y",Math.max(0,stage.getHeight()-dp(140)));
+        wantedW=p.getInt(k+"w",dp(landscape?370:340));wantedH=p.getInt(k+"h",-1);automaticHeight=wantedH<=0;wantedX=p.getInt(k+"x",-1);wantedY=p.getInt(k+"y",Math.max(0,stage.getHeight()-dp(140)));
         window=new FrameLayout(this);window.setBackground(bg(PANEL,EDGE,12));window.setClickable(true);window.setClipToOutline(true);window.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);window.setMotionEventSplittingEnabled(false);
-        inside=col();window.addView(inside,new FrameLayout.LayoutParams(-1,-1));
+        inside=col();inside.setClipChildren(true);inside.setClipToPadding(true);window.addView(inside,new FrameLayout.LayoutParams(-1,-1));
         bar=row();inside.addView(bar,new LinearLayout.LayoutParams(-1,dp(42)));
-        windowScroll=new ScrollView(this);windowScroll.setFillViewport(false);windowScroll.setVerticalScrollBarEnabled(false);inside.addView(windowScroll,new LinearLayout.LayoutParams(-1,0,1));
-        body=col();windowScroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        fixedControls=col();fixedControls.setBackgroundColor(PANEL);inside.addView(fixedControls,new LinearLayout.LayoutParams(-1,-2));
+        windowScroll=new ScrollView(this);windowScroll.setFillViewport(false);windowScroll.setClipChildren(true);windowScroll.setClipToPadding(true);windowScroll.setVerticalScrollBarEnabled(false);windowScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);inside.addView(windowScroll,new LinearLayout.LayoutParams(-1,0,1));
+        body=col();body.setClipChildren(true);windowScroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         gestureSurface=new View(this);gestureSurface.setBackgroundColor(0x30203846);
         gestureSurface.setOnTouchListener(new View.OnTouchListener(){
             float x,y,distance;int startX,startY,startW,startH;boolean pinch;
@@ -150,7 +154,7 @@ public final class FloatingWindowsLabActivity extends Activity {
                 int action=e.getActionMasked();
                 if(action==MotionEvent.ACTION_DOWN){FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)window.getLayoutParams();x=e.getRawX();y=e.getRawY();startX=lp.leftMargin;startY=lp.topMargin;pinch=false;return true;}
                 if(action==MotionEvent.ACTION_POINTER_DOWN&&e.getPointerCount()==2){distance=Math.max(1,dist(e));startW=window.getWidth();startH=window.getHeight();pinch=true;return true;}
-                if(action==MotionEvent.ACTION_MOVE){if(pinch&&e.getPointerCount()>=2){float scale=dist(e)/distance;wantedW=Math.max(dp(250),Math.round(startW*scale));wantedH=Math.max(dp(84),Math.round(startH*scale));fit();}
+                if(action==MotionEvent.ACTION_MOVE){if(pinch&&e.getPointerCount()>=2){float scale=dist(e)/distance;wantedW=Math.max(dp(250),Math.round(startW*scale));wantedH=Math.max(dp(84),Math.round(startH*scale));automaticHeight=false;fit();}
                     else if(!pinch){wantedX=Math.max(0,Math.min(stage.getWidth()-window.getWidth(),startX+Math.round(e.getRawX()-x)));wantedY=Math.max(0,Math.min(stage.getHeight()-window.getHeight(),startY+Math.round(e.getRawY()-y)));fit();}}
                 if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){pinch=false;storeGeometry();}return true;
             }
@@ -169,17 +173,31 @@ public final class FloatingWindowsLabActivity extends Activity {
         controlRail.setVisibility(special?View.GONE:View.VISIBLE);gestureSurface.setVisibility(!special&&unlocked?View.VISIBLE:View.GONE);
         if(special)unlocked=false;
     }
+    private int naturalHeight(LinearLayout area,int width){
+        int h=area.getPaddingTop()+area.getPaddingBottom();
+        for(int i=0;i<area.getChildCount();i++){
+            View child=area.getChildAt(i);if(child.getVisibility()==View.GONE)continue;
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)child.getLayoutParams();
+            int w=Math.max(1,width-lp.leftMargin-lp.rightMargin-area.getPaddingLeft()-area.getPaddingRight());
+            child.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),lp.height>=0?View.MeasureSpec.makeMeasureSpec(lp.height,View.MeasureSpec.EXACTLY):View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+            h+=child.getMeasuredHeight()+lp.topMargin+lp.bottomMargin;
+        }return h;
+    }
     private void fit(){
         if(window==null||stage.getWidth()<=0||stage.getHeight()<=0)return;
         int w=Math.max(1,Math.min(stage.getWidth(),Math.max(dp(250),wantedW)));
         int contentWidth=Math.max(1,w-dp(mode==1&&settings?12:46));
-        body.measure(View.MeasureSpec.makeMeasureSpec(contentWidth,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        int natural=body.getMeasuredHeight()+dp(12)+(bar.getVisibility()==View.VISIBLE?dp(42):0);
-        int h=Math.max(1,Math.min(stage.getHeight(),wantedH>0?Math.max(dp(84),wantedH):Math.max(dp(84),natural)));
+        int fixed=naturalHeight(fixedControls,contentWidth)+(bar.getVisibility()==View.VISIBLE?dp(42):0);
+        int scroll=naturalHeight(body,contentWidth);
+        int h=LabWindowLayout.height(stage.getHeight(),dp(12),fixed,scroll,dp(84),dp(48),automaticHeight||settings?-1:wantedH);
+        int scrollSpace=Math.max(0,h-dp(12)-fixed);
+        LinearLayout.LayoutParams sp=(LinearLayout.LayoutParams)windowScroll.getLayoutParams();
+        if(sp.height!=scrollSpace||sp.weight!=0){sp.height=scrollSpace;sp.weight=0;windowScroll.setLayoutParams(sp);}
         int x=Math.max(0,Math.min(stage.getWidth()-w,wantedX<0?(stage.getWidth()-w)/2:wantedX)),y=Math.max(0,Math.min(stage.getHeight()-h,wantedY));
-        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)window.getLayoutParams();if(lp.width==w&&lp.height==h&&lp.leftMargin==x&&lp.topMargin==y)return;lp.width=w;lp.height=h;lp.leftMargin=x;lp.topMargin=y;window.setLayoutParams(lp);
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)window.getLayoutParams();
+        if(lp.width!=w||lp.height!=h||lp.leftMargin!=x||lp.topMargin!=y){lp.width=w;lp.height=h;lp.leftMargin=x;lp.topMargin=y;window.setLayoutParams(lp);}
     }
-    private void storeGeometry(){if(window==null)return;String k=geometryKey();getPreferences(MODE_PRIVATE).edit().putInt(k+"w",wantedW).putInt(k+"h",wantedH).putInt(k+"x",wantedX).putInt(k+"y",wantedY).apply();}
+    private void storeGeometry(){if(window==null)return;String k=geometryKey();getPreferences(MODE_PRIVATE).edit().putInt(k+"w",wantedW).putInt(k+"h",automaticHeight?-1:wantedH).putInt(k+"x",wantedX).putInt(k+"y",wantedY).apply();}
     private void refreshMove(){
         if(moveButton==null)return;moveButton.setTextColor(unlocked?0xff72e2d5:0xffb8c8d8);controlRail.setBackground(bg(unlocked?0xff12565c:0xff26384b,unlocked?0xff50c8c0:EDGE,8));
         gestureSurface.setVisibility(unlocked&&!settings?View.VISIBLE:View.GONE);moveButton.setContentDescription(unlocked?"تثبيت النافذة":"تحريك النافذة وتغيير حجمها بإصبعين");
@@ -195,7 +213,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         moveButton.setOnClickListener(v->{unlocked=!unlocked;refreshMove();});controlRail.addView(moveButton,new LinearLayout.LayoutParams(-1,0,3));
         applyRail();refreshMove();
     }
-    private void remeasure(){if(window!=null)window.post(()->{if(window!=null)fit();});}
+    private void remeasure(){if(window!=null){fit();final FrameLayout current=window;current.post(()->{if(window==current)fit();});}}
     private void equalRow(LinearLayout parent,View... views){
         LinearLayout r=row();for(View v:views){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(44),1);if(r.getChildCount()>0)p.rightMargin=dp(4);r.addView(v,0,p);}LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);if(parent.getChildCount()>0)lp.topMargin=dp(4);parent.addView(r,lp);
     }
@@ -205,8 +223,8 @@ public final class FloatingWindowsLabActivity extends Activity {
         bar.setVisibility(View.VISIBLE);bar.removeAllViews();
         TextView x=chip("×",0xff652a30,()->{discardSettings();group="tools";showVideo();});x.setTextSize(20);
         TextView save=chip("✓ حفظ وإغلاق",0xff166534,()->{if(sorting){say("اضغط تم أولاً");return;}getPreferences(MODE_PRIVATE).edit().putInt(key("rows"),rowsDraft).putString(key("order"),String.join(",",orderDraft)).apply();discardSettings();closeVideo();});
-        enabled(save,!sorting);
-        TextView delete=actionDelete(),edit=actionEdit();enabled(delete,false);enabled(edit,false);
+        save.setEnabled(!sorting);save.setAlpha(sorting?.65f:1f);
+        TextView delete=actionDelete(),edit=actionEdit();delete.setEnabled(false);edit.setEnabled(false);
         bar.addView(save,new LinearLayout.LayoutParams(0,-1,1.7f));bar.addView(edit,new LinearLayout.LayoutParams(0,-1,1));bar.addView(delete,new LinearLayout.LayoutParams(0,-1,1));bar.addView(x,new LinearLayout.LayoutParams(dp(34),-1));
     }
     private void settingsControls(boolean editing){
@@ -216,14 +234,14 @@ public final class FloatingWindowsLabActivity extends Activity {
         TextView plus=chip("+",0xff304353,()->{beginSettings();rowsDraft=WordToolLayout.rows(rowsDraft+1);showVideo();}),minus=chip("−",0xff304353,()->{beginSettings();rowsDraft=WordToolLayout.rows(rowsDraft-1);showVideo();});
         enabled(plus,rows()<4);enabled(minus,rows()>1);
         r.addView(plus,new LinearLayout.LayoutParams(dp(32),dp(34)));TextView count=chip(arabic(rows()),PANEL,null);count.setBackgroundColor(Color.TRANSPARENT);r.addView(count,new LinearLayout.LayoutParams(dp(22),dp(34)));r.addView(minus,new LinearLayout.LayoutParams(dp(32),dp(34)));
-        TextView title=chip("عدد الصفوف",PANEL,null);title.setTextColor(0xff83cbd3);title.setBackgroundColor(Color.TRANSPARENT);r.addView(title,new LinearLayout.LayoutParams(dp(80),dp(42)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);body.addView(r,p);
+        TextView title=chip("عدد الصفوف",PANEL,null);title.setTextColor(0xff83cbd3);title.setBackgroundColor(Color.TRANSPARENT);r.addView(title,new LinearLayout.LayoutParams(dp(80),dp(42)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);fixedControls.addView(r,p);
     }
     private void showVideo(){
-        if(mode!=1||!valid())return;ensureWindow();head();body.removeAllViews();render();
+        if(mode!=1||!valid())return;ensureWindow();head();fixedControls.removeAllViews();body.removeAllViews();windowScroll.scrollTo(0,0);render();
         if(settings){settingsHeader();drawSettings();remeasure();return;}
-        TextView tools=chip(group.equals("tools")?"⇄ كلمات":"⇄ أدوات",0xff155761,()->{group=group.equals("tools")?"":"tools";pendingMark="";rangePicking=false;showVideo();});
+        TextView tools=chip("⇄ أدوات",group.equals("tools")?0xff17666c:0xff155761,()->{group=group.equals("tools")?"":"tools";pendingMark="";rangePicking=false;showVideo();});
         TextView addForm=chip("+ إضافة",0xff064e3b,this::addAlternative);
-        equalRow(body,tools,addForm,actionEdit(),actionDelete());
+        equalRow(fixedControls,tools,addForm,actionEdit(),actionDelete());
         if(rangePicking){equalRow(body,chip("المس آخر كلمة",GREEN,null),chip("إلغاء",CHIP,()->{rangePicking=false;pendingMark="";showVideo();}));remeasure();return;}
         switch(group){
             case "tools":drawTools();break;
@@ -242,8 +260,8 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void drawRows(List<View> chips){
         int count=chips.size();if(count==0)return;int width=Math.min(stage.getWidth(),Math.max(dp(250),wantedW))-dp(settings?12:46);
         int cell=Math.max(64,(int)((width-dp(12))/getResources().getDisplayMetrics().density/4));
-        int n=WordToolLayout.occupiedRows(Math.min(rows(),Math.max(1,(count+3)/4)),count);List<List<View>> list=new ArrayList<>();for(int i=0;i<n;i++)list.add(new ArrayList<>());
-        for(int i=0;i<count;i++)list.get(WordToolLayout.rowFor(i,count,n)).add(chips.get(i));for(List<View> r:list)if(!r.isEmpty())strip(body,r,cell);
+        int columns=Math.max(1,Math.min(4,(width+dp(4))/(dp(cell)+dp(4))));int n=LabWindowLayout.rowCount(rows(),count,columns);List<List<View>> list=new ArrayList<>();for(int i=0;i<n;i++)list.add(new ArrayList<>());
+        for(int i=0;i<count;i++)list.get(LabWindowLayout.rowFor(i,n,columns)).add(chips.get(i));for(List<View> r:list)if(!r.isEmpty())strip(body,r,cell);
     }
     private void drawSettings(){
         settingsControls(true);
@@ -258,7 +276,7 @@ public final class FloatingWindowsLabActivity extends Activity {
                 c.setOnLongClickListener(v->v.startDragAndDrop(android.content.ClipData.newPlainText("tool",id(entry)),new View.DragShadowBuilder(v),new Object[]{current,at},0));
                 c.setOnDragListener((v,e)->{Object state=e.getLocalState();if(!(state instanceof Object[]))return false;Object[] a=(Object[])state;if(a.length!=2||a[0]!=current||!sorting||orderDraft!=current)return false;
                     if(e.getAction()==DragEvent.ACTION_DROP){Collections.swap(current,(Integer)a[1],at);sortPick=-1;body.post(this::showVideo);}return true;});
-            }else enabled(c,false);chips.add(c);
+            }else{c.setClickable(false);c.setAlpha(1f);}chips.add(c);
         }drawRows(chips);
         if(sorting&&sortPick>=0){TextView toggle=chip(orderDraft.get(sortPick).startsWith("-")?"إظهار":"إخفاء",CHIP,()->{String v=orderDraft.get(sortPick);orderDraft.set(sortPick,v.startsWith("-")?id(v):"-"+v);showVideo();});equalRow(body,toggle);}
         TextView hint=chip(sorting?"الأدوات الأولى في الترتيب لها أولوية الظهور.":"بقية الأدوات متاحة بالتمرير الأفقي.",PANEL,null);hint.setBackgroundColor(Color.TRANSPARENT);hint.setTextColor(0xffa5b4c5);body.addView(hint,new LinearLayout.LayoutParams(-1,dp(34)));
@@ -306,7 +324,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         ArrayList<View> chips=new ArrayList<>();
         if(!writing)chips.add(chip("تحديد عدة كلمات",CHIP,()->{rangePicking=true;showVideo();}));
         for(ReviewTextDelete.Action a:ReviewTextDelete.Action.values()){String label=a==ReviewTextDelete.Action.TEXT?"حذف المحدد":a==ReviewTextDelete.Action.MARKS?"إزالة العلامات":"إزالة التشكيل";chips.add(chip(label,a==ReviewTextDelete.Action.TEXT?RED:CHIP,()->applyDelete(a,writing)));}
-        strip(into,chips,105);
+        for(int i=0;i<chips.size();i+=2)equalRow(into,chips.subList(i,Math.min(i+2,chips.size())).toArray(new View[0]));
     }
     private void applyDelete(ReviewTextDelete.Action action,boolean writing){
         String s=writing?input.getText().toString():cues[cue];int a=writing?input.getSelectionStart():first,b=writing?input.getSelectionEnd():last;
