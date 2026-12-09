@@ -12,5 +12,15 @@ final class WordToolLayout {
         if(index<0||index>=count)throw new IllegalArgumentException("tool index");
         return (int)((long)index*occupiedRows(configured,count)/count);
     }
+    // Migrate existing order; all four remaining tools must be visible.
+    static java.util.ArrayList<String> visibleOrder(String saved,String[] ids){
+        java.util.LinkedHashSet<String> out=new java.util.LinkedHashSet<>();
+        java.util.List<String> known=java.util.Arrays.asList(ids);
+        for(String entry:(saved==null?"":saved).split(",")){
+            String id=entry.startsWith("-")?entry.substring(1):entry;
+            if(known.contains(id))out.add(id);
+        }
+        out.addAll(known);return new java.util.ArrayList<>(out);
+    }
     static String key(String base,boolean landscape){return base+(landscape?"_landscape":"_portrait");}
 }
