@@ -149,7 +149,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             if(keyboard){inlineKeyboardSeen=true;return;}
             if(inlineKeyboardSeen&&inlineInput!=null&&hasWindowFocus()&&activeDialog==null){
                 inlineKeyboardSeen=false;final EditText editor=inlineInput;
-                root.post(()->{if(mode==3&&inlineInput==editor&&!keyboardVisible(root)&&hasWindowFocus()&&activeDialog==null)finishInline(true);});
+                root.postDelayed(()->{if(!isFinishing()&&!isDestroyed()&&mode==3&&inlineInput==editor&&!keyboardVisible(root)&&hasWindowFocus()&&activeDialog==null)finishInline(true);},180);
             }
         });
         stage.post(()->{if(mode==3&&cues.length>0)showInline(cue,true,false);else if(mode==2&&cues.length>0)showWriting(true);else if(mode==1&&valid())showVideo();else if(mode==1&&"deleted".equals(group))showDeletedPanel();else{mode=0;render();}});
@@ -220,7 +220,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             LinearLayout cell=col();cell.setPadding(dp(GAP),dp(GAP),dp(GAP),dp(GAP));
             if(at==cue&&mode!=3)cell.setBackground(bg(0xff102b32,0xff4dcebb,8));
             if(mode==3&&at==cue){
-                EditText e=new EditText(this);inlineInput=e;e.setTextColor(INK);e.setTextSize(17);e.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);e.setGravity(Gravity.RIGHT|Gravity.TOP);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);e.setBackground(bg(0xff1d283a,0xff8279d6,6));e.setPadding(dp(6),dp(6),dp(6),dp(6));e.setMinLines(1);e.setText(draft);cell.addView(e,new LinearLayout.LayoutParams(-1,-2));
+                EditText e=new EditText(this);inlineInput=e;e.setTextColor(INK);e.setTextSize(landscape?14:17);e.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);e.setGravity(Gravity.RIGHT|Gravity.TOP);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);e.setBackground(bg(0xff1d283a,0xff8279d6,6));e.setPadding(dp(4),dp(5),dp(4),dp(5));e.setMinLines(1);e.setText(draft);cell.addView(e,new LinearLayout.LayoutParams(-1,-2));
                 int a=restoredA<0?e.length():Math.max(0,Math.min(e.length(),restoredA)),b=restoredB<0?a:Math.max(0,Math.min(e.length(),restoredB));e.setSelection(Math.min(a,b),Math.max(a,b));
                 e.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int count,int after){if(!internal){if(draftUndo.size()>=50)draftUndo.removeFirst();draftUndo.addLast(t.toString());}}public void onTextChanged(CharSequence t,int st,int before,int count){}public void afterTextChanged(Editable t){draft=t.toString();}});
 
@@ -247,7 +247,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(at<0||at>=cues.length)return;
         if(!restore&&(mode==2||settings||deleteDraft!=null||"deleted".equals(group))){say("أنه التعديل المفتوح أولاً");return;}
         if(!restore&&mode==3){if(at==cue&&inlineInput!=null){inlineInput.requestFocus();return;}if(!commitInline())return;}
-        if(!restore){if(mode!=3){closeVideo();inlineKeyboardSeen=false;}cue=at;draft=cues[cue];draftUndo.clear();restoredA=restoredB=-1;}
+        if(!restore){if(mode!=3)closeVideo();inlineKeyboardSeen=false;cue=at;draft=cues[cue];draftUndo.clear();restoredA=restoredB=-1;}
         mode=3;first=last=letter=-1;render();drawCueList();final EditText e=inlineInput;if(e==null)return;e.requestFocus();
         if(keyboard)e.post(()->{if(mode==3&&inlineInput==e)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(e,InputMethodManager.SHOW_IMPLICIT);});
         say("تحرير مباشر — حفظ تلقائي عند الانتقال أو إغلاق لوحة المفاتيح");
@@ -255,7 +255,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private boolean finishInline(boolean save){
         if(mode!=3)return true;if(save&&!commitInline())return false;
         if(inlineInput!=null)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(inlineInput.getWindowToken(),0);
-        inlineInput=null;inlineKeyboardSeen=false;draftUndo.clear();mode=0;render();say(save?"تم حفظ النص":"تم إغلاق الكتابة");return true;
+        inlineInput=null;inlineKeyboardSeen=false;draftUndo.clear();mode=0;stage.getRootView().requestFocus();render();say(save?"تم حفظ النص":"تم إغلاق الكتابة");return true;
     }
     private void closeInline(){if(mode!=3)return;if(!finishInline(true))confirmPanel("نص غير صالح","المسودة لم تُحفظ. يمكنك متابعة الكتابة أو تجاهلها دون تغيير النص الأصلي.","تجاهل",()->finishInline(false));}
     private void chooseAt(int offset){
