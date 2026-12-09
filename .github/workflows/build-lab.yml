@@ -75,6 +75,23 @@ jobs:
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/LabTimeline.java tests/LabTimelineTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabTimelineTest
+      - name: Test independent timeline toolbar operations
+        run: |
+          javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/LabTimelineActions.java tests/LabTimelineActionsTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabTimelineActionsTest
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/artaq/subhublab/FloatingWindowsLabActivity.java').read_text()
+          commands=s.split('private void timelineAction(String action){',1)[1].split('private void drawCueList(){',1)[0]
+          assert 'closeVideo();' in commands
+          for forbidden in ('showVideo(', 'mode=1', 'runTool(', 'showInline(', 'refreshSelection(', 'deleteCurrentLine('):
+              assert forbidden not in commands, forbidden
+          for action in ('undo','add','line','merge','cut','transfer','balance','music'):
+              assert 'case "'+action+'":' in commands, action
+          assert 'undo(false)' in commands
+          assert 'equalRow(fixedControls,delete,edit,undo,reorder)' in s
+          print('Toolbar routing: PASS')
+          PY
       - name: Test names review
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/NamesLabModel.java tests/NamesLabModelTest.java
