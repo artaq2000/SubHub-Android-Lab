@@ -50,6 +50,20 @@ public final class NamesLabModelTest {
         check(NamesLabModel.resultName("جوناثان","(جوناثان)",1).equals("(جوناثان)"));
         check(NamesLabModel.resultName("«جوناثن»","(جوناثان)",0).equals("«جوناثان»"));
         check(NamesLabModel.review("جوناثان و(جوناثن)",single,"(جوناثان)",1,false).text.equals("جوناثان و(جوناثان)"));
+        // Production screenshot regression: a marked full name must never become nested or shortened.
+        String compound="اسمي \"فيجاي سالغاونكار\".";
+        String full="\"فيجاي سالغاونكار\"";
+        check(NamesLabModel.related("فيجاي","فيجاي سالغاونكار"));
+        check(!NamesLabModel.related("فيجاي","فيجاين سالغاونكار"));
+        check(NamesLabModel.plainCount(new String[]{compound,"أهلاً فيجاي!"},"فيجاي")==1);
+        check(NamesLabModel.replace(compound,Collections.emptySet(),"فيجاي",1,true).equals(compound));
+        check(NamesLabModel.replace(compound,Collections.singleton(full),"فيجاي",1,false).equals("اسمي (فيجاي سالغاونكار)."));
+        check(NamesLabModel.resultName(full,"فيجاي",1).equals("(فيجاي سالغاونكار)"));
+        check(NamesLabModel.replace(compound,Collections.singleton(full),"فيجاي",4,false).equals("اسمي فيجاي سالغاونكار."));
+        check(NamesLabModel.replace("قال \"احمد علي\".",Collections.singleton("\"احمد علي\""),"أحمد",1,false).equals("قال (أحمد علي)."));
+        check(NamesLabModel.replace(compound,Collections.singleton(full),"فيجاي سالغونكار",1,false).equals("اسمي (فيجاي سالغونكار)."));
+        check(NamesLabModel.replace("أهلاً فيجاي!",Collections.emptySet(),"فيجاي",1,true).equals("أهلاً (فيجاي)!"));
+        check(NamesLabModel.counts(NamesLabModel.SAMPLE).get(full)==2);
         System.out.println("PASS names review: "+checks);
     }
 }
