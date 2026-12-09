@@ -132,7 +132,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private void removeWindow(){if(window!=null){stage.removeView(window);window=null;}body=null;bar=null;input=null;unlocked=false;}
     private void closeVideo(){discardSettings();mode=0;group="";pendingMark="";rangePicking=false;first=last=letter=-1;removeWindow();if(subtitle!=null)render();}
-    private String geometryKey(){return key(mode==2?"writing":"video");}
+    private String geometryKey(){return key(mode==2?"writing_v18":"video_v18");}
     private void ensureWindow(){
         if(window!=null)return;
         String k=geometryKey();android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);
@@ -175,7 +175,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         int contentWidth=Math.max(1,w-dp(mode==1&&settings?12:46));
         body.measure(View.MeasureSpec.makeMeasureSpec(contentWidth,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         int natural=body.getMeasuredHeight()+dp(12)+(bar.getVisibility()==View.VISIBLE?dp(42):0);
-        int h=Math.max(1,Math.min(stage.getHeight(),wantedH>0?Math.max(natural,wantedH):Math.max(dp(84),natural)));
+        int h=Math.max(1,Math.min(stage.getHeight(),wantedH>0?Math.max(dp(84),wantedH):Math.max(dp(84),natural)));
         int x=Math.max(0,Math.min(stage.getWidth()-w,wantedX<0?(stage.getWidth()-w)/2:wantedX)),y=Math.max(0,Math.min(stage.getHeight()-h,wantedY));
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)window.getLayoutParams();if(lp.width==w&&lp.height==h&&lp.leftMargin==x&&lp.topMargin==y)return;lp.width=w;lp.height=h;lp.leftMargin=x;lp.topMargin=y;window.setLayoutParams(lp);
     }
