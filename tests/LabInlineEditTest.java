@@ -7,7 +7,7 @@ public final class LabInlineEditTest {
         eq(LabInlineEdit.canSave("السلام عليكم"),true);
         eq(LabInlineEdit.canSave("Hello\nworld!"),true);
         eq(LabInlineEdit.canSave(""),false);
-        eq(LabInlineEdit.canSave("  ! "),false);
+        eq(LabInlineEdit.canSave("  ! "),true);
         eq(LabInlineEdit.canSave(null),false);
         eq(LabInlineEdit.canSave("أ".repeat(400)),true);
         eq(LabInlineEdit.canSave("أ".repeat(401)),false);
@@ -18,7 +18,11 @@ public final class LabInlineEditTest {
         eq(LabInlineEdit.next(0,0,1),-1);
         eq(LabInlineEdit.next(0,3,0),-1);
         eq(LabInlineEdit.shouldDelete(""),true);
-        eq(LabInlineEdit.shouldDelete("  ! "),true);
+        eq(LabInlineEdit.shouldDelete("  ! "),false);
+        eq(LabInlineEdit.shouldDelete(" \n\t "),true);
+        eq(LabInlineEdit.shouldDelete("<i> </i>"),true);
+        eq(LabInlineEdit.shouldDelete("♪"),false);
+        eq(LabInlineEdit.canSave("…"),true);
         eq(LabInlineEdit.shouldDelete("أحمد"),false);
         eq(LabInlineEdit.shouldDelete(null),false);
         eq(LabInlineEdit.shouldDelete("!".repeat(401)),false);
