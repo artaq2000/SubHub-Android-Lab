@@ -71,6 +71,10 @@ jobs:
         run: |
           javac -encoding UTF-8 -cp /tmp/subhub-lab-tests -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/LabDirectEdit.java tests/LabDirectEditTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabDirectEditTest
+      - name: Test landscape timeline gestures and timing history
+        run: |
+          javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/LabTimeline.java tests/LabTimelineTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabTimelineTest
       - name: Test names review
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/NamesLabModel.java tests/NamesLabModelTest.java
