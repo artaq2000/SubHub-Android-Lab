@@ -30,14 +30,24 @@ public final class LabSmartPairTest {
         eq(apply("أحمد",0,0,false,false),null);
         eq(direct("وأحمد",1,5,false),"و(أحمد)");
         eq(direct("وأحمد",0,5,false),"(وأحمد)");
-        eq(direct("و(أحمد)",0,7,false),"(وأحمد)");
+        eq(direct("و(أحمد)",0,7,false),"(و(أحمد))");
         eq(direct("و(أحمد)",2,6,false),"وأحمد");
-        eq(direct("مع (أحمد علي)!",4,8,true),"مع «أحمد علي»!");
+        eq(direct("مع (أحمد علي)!",4,8,true),"مع («أحمد» علي)!");
         String all="وقال «فيجاي سالغاونكار» اليوم.";
-        eq(direct(all,0,all.length(),false),"(وقال فيجاي سالغاونكار اليوم).");
-        eq(direct(all,0,all.length(),true),"«وقال فيجاي سالغاونكار اليوم».");
+        eq(direct(all,0,all.length(),false),"(وقال «فيجاي سالغاونكار» اليوم).");
+        eq(direct(all,0,all.length(),true),"«وقال «فيجاي سالغاونكار» اليوم».");
         eq(direct("(أحمد علي)",0,10,false),"أحمد علي");
         eq(direct("وليد",0,4,false),"(وليد)");
+        String mixed="قال (أحمد) «سأعود قريباً».";
+        eq(direct(mixed,0,mixed.length(),false),"(قال (أحمد) «سأعود قريباً»).");
+        eq(direct(mixed,4,10,true),"قال «أحمد» «سأعود قريباً».");
+        eq(direct("«(أحمد)»",1,7,false),"«أحمد»");
+        eq(direct("«(أحمد)»",2,6,true),"««أحمد»»");
+        eq(direct("مع (أحمد علي)!",3,8,true),null);
+        eq(direct("هذا (اسم غير مكتمل.",0,"هذا (اسم غير مكتمل.".length(),false),null);
+        eq(direct("Don't go",0,5,true),"«Don't» go");
+        eq(direct("“أحمد”",1,5,true),"أحمد");
+        eq(direct("«أحمد»",0,6,false),"(أحمد)");
         System.out.println("LabSmartPair: "+checks+" checks passed");
     }
 }
