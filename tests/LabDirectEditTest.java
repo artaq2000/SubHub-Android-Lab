@@ -39,6 +39,11 @@ public final class LabDirectEditTest {
         ReviewTextDelete.Edit e=LabDirectEdit.sign("أحمد",0,4,"؟",true);
         eq(e.start,1);eq(e.end,5);
         eq(LabDirectEdit.sign("<i>أحمد</i>",0,7,"!",false),null);
+        eq(java.util.Arrays.toString(LabDirectEdit.wawSelection("وأحمد",0,0,5,-1,-1)),"[0, 1]");
+        eq(java.util.Arrays.toString(LabDirectEdit.wawSelection("وأحمد",0,0,5,0,5)),"[1, 5]");
+        eq(java.util.Arrays.toString(LabDirectEdit.wawSelection("وأحمد",0,0,5,1,5)),"[0, 5]");
+        eq(java.util.Arrays.toString(LabDirectEdit.wawSelection("وليد",2,0,4,-1,-1)),"[0, 4]");
+        eq(del("وأحمد",0,1),"أحمد");
         System.out.println("LabDirectEdit: "+checks+" checks passed");
     }
 }
