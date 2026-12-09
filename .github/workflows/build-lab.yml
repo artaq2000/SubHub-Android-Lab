@@ -47,6 +47,10 @@ jobs:
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.ReviewTextDeleteTest
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.WordToolLayoutTest
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.VideoWordEditTest
+      - name: Test floating window geometry and tool priority
+        run: |
+          javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/WordToolLayout.java app/src/main/java/com/artaq/subhublab/LabWindowLayout.java tests/LabWindowLayoutTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabWindowLayoutTest
       - name: Test names review
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/NamesLabModel.java tests/NamesLabModelTest.java
