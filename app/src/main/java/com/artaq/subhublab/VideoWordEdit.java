@@ -32,6 +32,13 @@ final class VideoWordEdit {
         ArabicLetterEdit.Range r=letters.get(index);
         return text.substring(0,r.start)+ArabicLetterEdit.change(text.substring(r.start,r.end),mark)+text.substring(r.end);
     }
+    static String toggleLetter(String text,int a,int b,int index,int mark){
+        List<ArabicLetterEdit.Range> items=letters(text,a,b);
+        if(index<0||index>=items.size()||mark< -1||mark>=ArabicLetterEdit.MARKS.length)return text;
+        ArabicLetterEdit.Range r=items.get(index);String old=text.substring(r.start,r.end);
+        String replacement=mark>=0&&old.contains(ArabicLetterEdit.MARKS[mark])?old.replace(ArabicLetterEdit.MARKS[mark],""):ArabicLetterEdit.change(old,mark);
+        return text.substring(0,r.start)+replacement+text.substring(r.end);
+    }
     static String insertSign(String text,int a,int b,String sign,boolean before){
         if(!valid(text,a,b)||sign==null||sign.length()!=1||"؟!…،.-".indexOf(sign.charAt(0))<0)return text;
         Matcher m=TAG.matcher(text);
