@@ -48,41 +48,71 @@ final class LabSmartPair {
         for(int i=a;i<b;i++)if((OPEN+CLOSE).indexOf(s.charAt(i))>=0)return null;
         return new int[]{a,b};
     }
-    /** One tap wraps the exact selection, converting or unwrapping an existing outer pair. */
+    // The direct editor treats marked ranges as structure, not text to normalize.
+    private static final String DIRECT_OPEN="([（［«‹“‘❛❝〝„‟‚‛\"'＂＇";
+    private static final String DIRECT_CLOSE=")]）］»›”’❜❞〞””’’\"'＂＇";
+    private static boolean apostrophe(String s,int i){
+        return "'’‘＇".indexOf(s.charAt(i))>=0&&i>0&&i+1<s.length()
+            &&Character.isLetterOrDigit(s.codePointBefore(i))&&Character.isLetterOrDigit(s.codePointAt(i+1));
+    }
+    private static boolean matches(char open,char close){
+        int i=DIRECT_OPEN.indexOf(open);
+        return i>=0&&(DIRECT_CLOSE.charAt(i)==close||open=='〝'&&close=='〟');
+    }
+    private static boolean mark(String s,int i){
+        char c=s.charAt(i);return !apostrophe(s,i)&&(DIRECT_OPEN.indexOf(c)>=0||DIRECT_CLOSE.indexOf(c)>=0||c=='〟');
+    }
+    private static ArrayList<Range> directPairs(String s){
+        ArrayList<Integer> stack=new ArrayList<>();ArrayList<Range> pairs=new ArrayList<>();
+        for(int i=0;i<s.length();i++){
+            if(!mark(s,i))continue;
+            char c=s.charAt(i);
+            if(!stack.isEmpty()&&matches(s.charAt(stack.get(stack.size()-1)),c)){
+                int left=stack.remove(stack.size()-1);pairs.add(new Range(left,i+1,s.charAt(left),c));
+            }else if(DIRECT_OPEN.indexOf(c)>=0)stack.add(i);
+        }
+        return pairs;
+    }
+    /** Delete exactly the chosen delimiter and its matching partner, never adjacent pairs. */
+    static ReviewTextDelete.Edit deletePair(String s,int offset){
+        if(s==null||offset<0||offset>=s.length()||TAG.matcher(s).find()||!mark(s,offset))return null;
+        for(Range r:directPairs(s))if(offset==r.a||offset==r.b-1){
+            String next=s.substring(0,r.a)+s.substring(r.a+1,r.b-1)+s.substring(r.b);
+            return new ReviewTextDelete.Edit(next,r.a,r.b-2);
+        }
+        return null;
+    }
+    /** Wrap only the selected characters, preserving every internal pair.
+     * An exactly selected pair (or its complete contents) toggles or converts just that pair.
+     * If selection crosses an existing delimiter, refuse rather than silently expanding it. */
     static ReviewTextDelete.Edit direct(String s,int a,int b,boolean quote){
         if(s==null||a<0||b<=a||b>s.length()||TAG.matcher(s).find())return null;
         int[] safe=UnifiedLabText.safeRange(s,a,b);if(safe==null)return null;a=safe[0];b=safe[1];
         while(a<b&&Character.isWhitespace(s.charAt(a)))a++;
         while(b>a&&(Character.isWhitespace(s.charAt(b-1))||"،؛:,.!?؟…".indexOf(s.charAt(b-1))>=0))b--;
-        if(a>=b)return null;
-        ArrayList<Integer> stack=new ArrayList<>();ArrayList<Range> pairs=new ArrayList<>();
-        for(int i=0;i<s.length();i++){
-            char c=s.charAt(i);
-            if(!stack.isEmpty()&&CLOSE.charAt(OPEN.indexOf(s.charAt(stack.get(stack.size()-1))))==c){
-                int left=stack.remove(stack.size()-1);pairs.add(new Range(left,i+1,s.charAt(left),c));
-            }else if(OPEN.indexOf(c)>=0)stack.add(i);
-        }
-        // Expand a partial existing expression, but never add an unselected conjunction.
-        boolean changed;
-        do{changed=false;for(Range r:pairs)if(a<r.b&&b>r.a&&(a>r.a||b<r.b)){
-            int na=Math.min(a,r.a),nb=Math.max(b,r.b);if(na!=a||nb!=b){a=na;b=nb;changed=true;}
-        }}while(changed);
-        String raw=s.substring(a,b);
-        if(!LabDeleteChoice.meaningful(raw))return null;
-        String replacement=null;
-        for(Range r:pairs)if(r.a==a&&r.b==b){replacement=replacement(raw,quote,false);break;}
-        if(replacement==null){
-            // Collapse balanced marks wholly inside the selection to one outer pair.
-            boolean[] remove=new boolean[b-a];
-            for(Range r:pairs)if(r.a>=a&&r.b<=b){remove[r.a-a]=true;remove[r.b-1-a]=true;}
-            StringBuilder plain=new StringBuilder();
-            for(int i=a;i<b;i++){
-                if(remove[i-a])continue;
-                if((OPEN+CLOSE).indexOf(s.charAt(i))>=0)return null;
-                plain.append(s.charAt(i));
+        if(a>=b||!LabDeleteChoice.meaningful(s.substring(a,b)))return null;
+        ArrayList<Range> pairs=directPairs(s);
+        Range exact=null;
+        // Prefer an explicitly selected pair over an enclosing pair whose contents happen
+        // to equal that selection (for example, «(أحمد)»).
+        for(Range r:pairs)if(a==r.a&&b==r.b){exact=r;break;}
+        if(exact==null)for(Range r:pairs)if(a==r.a+1&&b==r.b-1){exact=r;break;}
+        char open=quote?'«':'(',close=quote?'»':')';
+        String replacement;
+        if(exact!=null){
+            a=exact.a;b=exact.b;
+            String inner=s.substring(a+1,b-1);
+            boolean same=quote?DIRECT_OPEN.indexOf(exact.open)>=4:DIRECT_OPEN.indexOf(exact.open)<4;
+            replacement=same?inner:open+inner+close;
+        }else{
+            boolean[] matched=new boolean[s.length()];
+            for(Range r:pairs){
+                matched[r.a]=matched[r.b-1]=true;
+                boolean opening=a<=r.a&&r.a<b,closing=a<=r.b-1&&r.b-1<b;
+                if(opening!=closing)return null;
             }
-            if(!LabDeleteChoice.meaningful(plain.toString()))return null;
-            replacement=quote?"«"+plain+"»":"("+plain+")";
+            for(int i=a;i<b;i++)if(mark(s,i)&&!matched[i])return null;
+            replacement=open+s.substring(a,b)+close;
         }
         String next=s.substring(0,a)+replacement+s.substring(b);
         return next.equals(s)?null:new ReviewTextDelete.Edit(next,a,a+replacement.length());
