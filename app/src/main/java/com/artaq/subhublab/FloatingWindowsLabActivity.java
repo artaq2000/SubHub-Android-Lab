@@ -90,13 +90,8 @@ public final class FloatingWindowsLabActivity extends Activity {
     private String key(String name){return WordToolLayout.key(name,landscape);}
     private ArrayList<String> order(){
         if(orderDraft!=null)return new ArrayList<>(orderDraft);
-        ArrayList<String> out=new ArrayList<>();Set<String> seen=new HashSet<>();List<String> known=Arrays.asList(IDS);
-        for(String entry:getPreferences(MODE_PRIVATE).getString(key("order"),"").split(",")){
-            String id=id(entry);if(known.contains(id)&&seen.add(id))out.add(id);
-        }
-        for(String id:IDS)if(seen.add(id))out.add(id);return out;
+        return WordToolLayout.visibleOrder(getPreferences(MODE_PRIVATE).getString(key("order"),""),IDS);
     }
-    private String id(String s){return s.startsWith("-")?s.substring(1):s;}
     private String label(String id){int i=Arrays.asList(IDS).indexOf(id);return i<0?id:LABELS[i];}
     private void beginSettings(){if(orderDraft==null)orderDraft=order();settings=sorting=true;sortPick=-1;unlocked=false;clearStatus();}
     private void discardSettings(){orderDraft=null;sorting=false;settings=false;sortPick=-1;clearStatus();}
@@ -152,7 +147,7 @@ public final class FloatingWindowsLabActivity extends Activity {
                 root.postDelayed(()->{if(!isFinishing()&&!isDestroyed()&&mode==3&&inlineInput==editor&&!keyboardVisible(root)&&hasWindowFocus()&&activeDialog==null)finishInline(true);},180);
             }
         });
-        stage.post(()->{if(mode==3&&cues.length>0)showInline(cue,true,false);else if(mode==2&&cues.length>0)showWriting(true);else if(mode==1&&valid())showVideo();else if(mode==1&&"deleted".equals(group))showDeletedPanel();else{mode=0;render();}});
+        stage.post(()->{if(mode==3&&cues.length>0)showInline(cue,true,false);else if(mode==2&&cues.length>0)showWriting(true);else if(mode==1&&"deleted".equals(group))showDeletedPanel();else if(mode==1&&valid())showVideo();else{mode=0;render();}});
     }
     private boolean keyboardVisible(View root){
         if(android.os.Build.VERSION.SDK_INT>=30){
@@ -246,14 +241,14 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void showInline(int at,boolean restore,boolean keyboard){
         if(at<0||at>=cues.length)return;
         if(!restore&&(mode==2||settings||deleteDraft!=null||"deleted".equals(group))){say("أنه التعديل المفتوح أولاً");return;}
-        if(!restore&&mode==3){if(at==cue&&inlineInput!=null){inlineInput.requestFocus();return;}if(LabInlineEdit.shouldDelete(draft)){deleteInline(at);return;}if(!commitInline())return;}
+        if(!restore&&mode==3){if(at==cue&&inlineInput!=null){inlineInput.requestFocus();return;}if(inlineInput!=null)draft=inlineInput.getText().toString();if(LabInlineEdit.shouldDelete(draft)){deleteInline(at);return;}if(!commitInline())return;}
         if(!restore){if(mode!=3)closeVideo();inlineKeyboardSeen=false;cue=at;draft=cues[cue];draftUndo.clear();restoredA=restoredB=-1;}
         mode=3;first=last=letter=-1;render();drawCueList();final EditText e=inlineInput;if(e==null)return;e.requestFocus();
         if(keyboard)e.post(()->{if(mode==3&&inlineInput==e)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(e,InputMethodManager.SHOW_IMPLICIT);});
         say("تحرير مباشر — حفظ تلقائي عند الانتقال أو إغلاق لوحة المفاتيح");
     }
     private boolean finishInline(boolean save){
-        if(mode!=3)return true;if(save&&LabInlineEdit.shouldDelete(draft)){deleteInline(-1);return false;}if(save&&!commitInline())return false;
+        if(mode!=3)return true;if(inlineInput!=null)draft=inlineInput.getText().toString();if(save&&LabInlineEdit.shouldDelete(draft)){deleteInline(-1);return false;}if(save&&!commitInline())return false;
         if(inlineInput!=null)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(inlineInput.getWindowToken(),0);
         inlineInput=null;inlineKeyboardSeen=false;draftUndo.clear();mode=0;stage.getRootView().requestFocus();render();say(save?"تم حفظ النص":"تم إغلاق الكتابة");return true;
     }
@@ -457,7 +452,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             deleteDraft=null;group="";pendingMark="";rangePicking=quickRange=false;beginSettings();showVideo();
         });
         reorder.setOnLongClickListener(v->{showGuide("tools");return true;});
-        enabled(delete,!settings);enabled(edit,!settings&&deleteDraft==null);enabled(undo,!settings&&deleteDraft==null&&!history.isEmpty());enabled(reorder,deleteDraft==null&&!rangePicking);
+        enabled(delete,!settings&&!rangePicking);enabled(edit,!settings&&deleteDraft==null&&!rangePicking);enabled(undo,!settings&&deleteDraft==null&&!history.isEmpty());enabled(reorder,deleteDraft==null&&!rangePicking);
         equalRow(fixedControls,delete,edit,undo,reorder);
         drawToolRow();
         if(settings){
