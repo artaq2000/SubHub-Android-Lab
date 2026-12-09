@@ -32,6 +32,18 @@ public final class LabWindowLayoutTest {
             checks++;
             for(int i=0;i<n;i++){int at=LabWindowLayout.rowFor(i,rows,c);if(at<0||at>=rows)throw new AssertionError("row");checks++;}
         }
+        // Stable seven-control settings row. No wrapping or changing widths between modes.
+        for(int width=180;width<=1200;width++)for(int gap=1;gap<=12;gap++){
+            int min=54,guide=30,step=28,count=18,title=72;
+            int cell=LabWindowLayout.cellWidth(width,gap,LabWindowLayout.columns(width,gap,60));
+            int[] w=LabWindowLayout.settingsWidths(width,gap,min,guide,step,count,title,cell);
+            eq(w.length,7);eq(w[0],w[2]);eq(w[1],guide);eq(w[3],step);eq(w[4],count);eq(w[5],step);
+            if(w[0]<min||w[6]<title)throw new AssertionError("settings minimum");
+            checks++;
+            eq(java.util.Arrays.stream(w).sum()+6*gap,Math.max(width,2*min+guide+2*step+count+title+6*gap));
+        }
+        int[] phone=LabWindowLayout.settingsWidths(332,4,54,30,28,18,72,80);
+        eq(java.util.Arrays.stream(phone).sum()+24,332);
         System.out.println("LabWindowLayout: "+checks+" checks passed");
     }
 }
