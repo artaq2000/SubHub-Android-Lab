@@ -24,6 +24,10 @@ public final class WordToolLayoutTest {
             }
             for(int u:used)check(u>0);
         }
+        String[] ids={"paren","quote","diacritics","symbols"};
+        check(WordToolLayout.visibleOrder("undo,-quote,cut,paren,-symbols,transfer,paren",ids).equals(java.util.Arrays.asList("quote","paren","symbols","diacritics")));
+        check(WordToolLayout.visibleOrder("",ids).equals(java.util.Arrays.asList(ids)));
+        check(WordToolLayout.visibleOrder("garbage,-garbage",ids).equals(java.util.Arrays.asList(ids)));
         System.out.println("WordToolLayout: "+checks+" checks passed");
     }
 }
