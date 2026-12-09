@@ -1,0 +1,22 @@
+package com.artaq.subhublab;
+
+public final class LabInlineEditTest {
+    private static int checks;
+    private static void eq(Object a,Object b){if(!java.util.Objects.equals(a,b))throw new AssertionError(a+" != "+b);checks++;}
+    public static void main(String[] args){
+        eq(LabInlineEdit.canSave("السلام عليكم"),true);
+        eq(LabInlineEdit.canSave("Hello\nworld!"),true);
+        eq(LabInlineEdit.canSave(""),false);
+        eq(LabInlineEdit.canSave("  ! "),false);
+        eq(LabInlineEdit.canSave(null),false);
+        eq(LabInlineEdit.canSave("أ".repeat(400)),true);
+        eq(LabInlineEdit.canSave("أ".repeat(401)),false);
+        eq(LabInlineEdit.next(0,3,-1),-1);
+        eq(LabInlineEdit.next(0,3,1),1);
+        eq(LabInlineEdit.next(1,3,-1),0);
+        eq(LabInlineEdit.next(2,3,1),-1);
+        eq(LabInlineEdit.next(0,0,1),-1);
+        eq(LabInlineEdit.next(0,3,0),-1);
+        System.out.println("LabInlineEdit: "+checks+" checks passed");
+    }
+}
