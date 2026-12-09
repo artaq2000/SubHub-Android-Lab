@@ -1,7 +1,5 @@
 package com.artaq.subhublab;
 
-import java.util.Arrays;
-
 /** Sample cue times and gesture policy; no real video or production dependencies. */
 final class LabTimeline {
     static final int TAP=0,SCROLL=1,MOVE=2,START=3,END=4;
@@ -18,6 +16,7 @@ final class LabTimeline {
     }
     static int scrollTarget(int initial,int count,float dx,float width){
         if(count<=0)return -1;
+        if(dx==0)return Math.max(0,Math.min(count-1,initial));
         int steps=Math.max(1,Math.round(Math.abs(dx)/Math.max(1f,width)));
         return Math.max(0,Math.min(count-1,initial+(dx<0?steps:-steps)));
     }
