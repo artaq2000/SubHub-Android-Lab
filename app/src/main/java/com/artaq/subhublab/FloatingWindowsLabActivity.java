@@ -99,7 +99,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private String label(String id){int i=Arrays.asList(IDS).indexOf(id);return i<0?id:LABELS[i];}
     private void beginSettings(){if(orderDraft==null){rowsDraft=rows();orderDraft=order();}settings=true;clearStatus();}
     private void discardSettings(){orderDraft=null;sorting=false;settings=false;sortPick=-1;clearStatus();}
-    private void clearStatus(){if(status!=null)say("المس الكلمة لاختبار التحرير الذكي.");}
+    private void clearStatus(){if(status!=null)say("المس كلمة فوق الفيديو أو نصاً من القائمة.");}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -138,7 +138,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         workspace.addView(cueScroll,landscape?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1.12f));
         LinearLayout nav2=row();add(nav2,chip("التالي",CHIP,()->navigate(1)),76,40);number=chip("",PANEL,null);add(nav2,number,56,40);add(nav2,chip("السابق",CHIP,()->navigate(-1)),76,40);add(nav2,chip("استعادة",CHIP,()->{if(mode==2||mode==3){say("أغلق الكتابة أولاً");return;}cues=SAMPLES.clone();cue=0;history.clear();historySelection.clear();closeVideo();render();}),78,40);root.addView(nav2);
         status=chip("",PANEL,null);status.setTextSize(12);root.addView(status,new LinearLayout.LayoutParams(-1,dp(34)));
-        render();say("المس الكلمة لاختبار التحرير الذكي. الفيديو هنا محاكاة.");
+        render();say("المس كلمة فوق الفيديو للتحرير الذكي، أو نصاً من القائمة للكتابة مباشرةً.");
         stage.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{if(window!=null&&(r-l!=or-ol||bt-t!=ob-ot)){fit();if(mode==1&&gridWidth>=0&&gridWidth!=contentWidth())stage.post(()->{if(mode==1&&valid()&&gridWidth>=0&&gridWidth!=contentWidth())showVideo();});}});
         root.getViewTreeObserver().addOnGlobalLayoutListener(()->{
             maxRootHeight=Math.max(maxRootHeight,root.getHeight());boolean keyboard=maxRootHeight-root.getHeight()>dp(100);
@@ -163,7 +163,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             if("diacritics".equals(group)&&letter>=0){List<ArabicLetterEdit.Range> a=VideoWordEdit.letters(cues[cue],first,last);if(letter<a.size()){ArabicLetterEdit.Range r=a.get(letter);s.setSpan(new BackgroundColorSpan(0xff2489a0),r.start,r.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}}
         }subtitle.setText(s);number.setText(arabic(cue+1)+" / "+arabic(cues.length));if(timeLabel!=null)timeLabel.setText(sampleTime(cue,false)+"   • تجريبي");if(timelineCue!=null)timelineCue.setText(cues[cue]);if(mode!=3)drawCueList();
     }
-    private void navigate(int step){if(mode==3){if(cues.length>0)showInline((cue+step+cues.length)%cues.length,false,true);return;}if(mode==2){say("احفظ أو أغلق نافذة الكتابة أولاً");return;}if("deleted".equals(group)){say("اضغط تم أو تراجع أولاً");return;}if(cues.length==0)return;closeVideo();cue=(cue+step+cues.length)%cues.length;render();}
+    private void navigate(int step){if(mode==3){inlineStep(step);return;}if(mode==2){say("احفظ أو أغلق نافذة الكتابة أولاً");return;}if("deleted".equals(group)){say("اضغط تم أو تراجع أولاً");return;}if(cues.length==0)return;closeVideo();cue=(cue+step+cues.length)%cues.length;render();}
     // The laboratory has text cues only; time labels and playback controls are illustrative.
     private String sampleTime(int index,boolean end){
         long ms=42474L+Math.max(0,index)*3500L+(end?2000:0);
@@ -224,10 +224,10 @@ public final class FloatingWindowsLabActivity extends Activity {
         if(mode!=3||cue<0||cue>=cues.length)return false;
         String next=inlineInput==null?draft:inlineInput.getText().toString();
         if(next.equals(cues[cue]))return true;
-        if(next.length()>400||!LabDeleteChoice.meaningful(next)){say("أدخل نصاً صالحاً حتى ٤٠٠ حرف؛ لحذف السطر استخدم حذف");if(inlineInput!=null)inlineInput.setError("النص فارغ أو طويل جداً");return false;}
+        if(!LabInlineEdit.canSave(next)){say("أدخل نصاً صالحاً حتى ٤٠٠ حرف؛ لحذف السطر استخدم حذف");if(inlineInput!=null)inlineInput.setError("النص فارغ أو طويل جداً");return false;}
         return commit(next);
     }
-    private void inlineStep(int step){int at=cue+step;if(at<0||at>=cues.length){say("لا يوجد سطر آخر");return;}showInline(at,false,true);}
+    private void inlineStep(int step){int at=LabInlineEdit.next(cue,cues.length,step);if(at<0){say("لا يوجد سطر آخر");return;}showInline(at,false,true);}
     private void showInline(int at,boolean restore,boolean keyboard){
         if(at<0||at>=cues.length)return;
         if(!restore&&(mode==2||settings||deleteDraft!=null||"deleted".equals(group))){say("أنه التعديل المفتوح أولاً");return;}
@@ -279,7 +279,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void ensureWindow(){
         if(window!=null)return;
         String k=geometryKey();android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);
-        wantedW=p.getInt(k+"w",dp(landscape?370:340));wantedH=p.getInt(k+"h",-1);automaticHeight=wantedH<=0;wantedX=p.getInt(k+"x",-1);wantedY=p.getInt(k+"y",Math.max(0,stage.getHeight()-dp(140)));
+        wantedW=p.getInt(k+"w",dp(landscape?370:340));wantedH=p.getInt(k+"h",-1);automaticHeight=wantedH<=0;wantedX=p.getInt(k+"x",-1);wantedY=p.getInt(k+"y",mode==2?Math.max(0,stage.getHeight()/2-dp(90)):dp(8));
         window=new FrameLayout(this);window.setBackground(bg(PANEL,EDGE,12));window.setClickable(true);window.setClipToOutline(true);window.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);window.setMotionEventSplittingEnabled(false);
         inside=col();inside.setClipChildren(true);inside.setClipToPadding(true);window.addView(inside,new FrameLayout.LayoutParams(-1,-1));
         bar=row();inside.addView(bar,new LinearLayout.LayoutParams(-1,dp(CELL)));
@@ -601,7 +601,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         equalRow(content,chip(action,GREEN,()->{d.dismiss();accepted.run();}),chip("إلغاء",CHIP,d::dismiss));
     }
     private void addAlternative(){
-        if(!valid()||settings)return;deleteDraft=null;group="";showVideo();final int target=cue,a=first,b=last;final String key=cues[cue].substring(a,b);
+        if(mode!=1||!valid()||settings||deleteDraft!=null)return;group="";showVideo();final int target=cue,a=first,b=last;final String key=cues[cue].substring(a,b);
         LinearLayout content=col();EditText e=new EditText(this);e.setTextColor(INK);e.setHintTextColor(0xffa5b4c5);e.setHint("الصيغة الجديدة");e.setTextSize(17);e.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);e.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         e.setSingleLine(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT);e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN|android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         e.setBackground(bg(BG,0xff60b9be,8));e.setPadding(dp(GAP),dp(GAP),dp(GAP),dp(GAP));content.addView(e,new LinearLayout.LayoutParams(-1,dp(CELL)));
