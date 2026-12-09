@@ -10,7 +10,9 @@ final class NamesLabModel {
         "انتظر (جون) عند الباب.","هل وصلت «جوان»؟","عاد \"جون\" إلى المنزل.",
         "تحدثت مع (مايكل)، ثم مع «ميشيل».","قال جوناثان إنه يعرف جون.",
         "(ضحك جماعي) ثم صمت.","(صوت الباب)","قال [جوناثان] مرحباً.",
-        "سافر (جوناثان) مع (مايكل).","\"John\" is here.","(Jon) will return."
+        "سافر (جوناثان) مع (مايكل).","\"John\" is here.","(Jon) will return.",
+        "اسمي \"فيجاي سالغاونكار\".","احذر يا \"فيجاي سالغاونكار\".",
+        "مرحباً يا \"فيجاي\"!","أستطيع الذهاب إلى أبعد مدى. فيجاي","(فيجاي سالغاونكار) عاد."
     };
     private static final Pattern MARKED=Pattern.compile("\\(([^()\\n]+)\\)|\\[([^\\[\\]\\n]+)\\]|\"([^\"\\n]+)\"|«([^«»\\n]+)»|“([^“”\\n]+)”");
     private static final Pattern TAG=Pattern.compile("<[^<>\\n]+>|\\{\\\\[^{}\\n]*\\}");
@@ -59,11 +61,38 @@ final class NamesLabModel {
         String name=targetName(input);
         if(!candidate(name))return "";
         if(style==0&&candidate(raw))return name;
-        return format(raw,name,style);
+        return format(raw,wholeName(raw,name),style);
     }
     static String normalized(String s){
         return s.toLowerCase(Locale.ROOT).replaceAll("[\\u064b-\\u0652\\u0670\\u0640]","")
             .replaceAll("[أإآٱ]","ا").replace('ى','ي');
+    }
+    // A shorter exact name inside a marked compound is a separate candidate, never a bare occurrence.
+    static boolean compoundContains(String full,String shortName){
+        if(!candidate(full)||!candidate(shortName))return false;
+        String a=normalized(full),b=normalized(shortName);
+        if(a.equals(b))return false;
+        return Pattern.compile("(?<![\\p{L}\\p{M}\\p{N}_])"+Pattern.quote(b)+"(?![\\p{L}\\p{M}\\p{N}_])").matcher(a).find();
+    }
+    static boolean related(String target,String candidate){
+        return similar(target,candidate)||compoundContains(candidate,target);
+    }
+    // Keep every component of a selected marked name. A short target may correct its
+    // matching component's spelling, but must never silently remove the surname.
+    static String wholeName(String raw,String target){
+        String full=name(raw);
+        if(raw.equals(full)||!compoundContains(full,target))return target;
+        String[] parts=full.split(" ",-1),wanted=target.split(" ",-1);
+        for(int i=0;i+wanted.length<=parts.length;i++){
+            boolean match=true;
+            for(int j=0;j<wanted.length;j++)if(!normalized(parts[i+j]).equals(normalized(wanted[j]))){match=false;break;}
+            if(match){
+                for(int j=0;j<wanted.length;j++)parts[i+j]=wanted[j];
+                return String.join(" ",parts);
+            }
+        }
+        // Conservative fallback: never shorten the marked name.
+        return full;
     }
     static boolean similar(String a,String b){
         a=normalized(a);b=normalized(b);if(a.equals(b))return true;
@@ -101,7 +130,7 @@ final class NamesLabModel {
         // Only explicitly reviewed marked variants may change.
         for(Hit h:hits(s)){
             if(!selected.contains(h.raw))continue;
-            String replacement=format(h.raw,target,style);
+            String replacement=format(h.raw,wholeName(h.raw,target),style);
             if(!h.raw.equals(replacement))pending.add(new Replacement(h.start,h.end,replacement));
         }
         // Plain matches are exact and cannot intersect any marked block or formatting tag.
