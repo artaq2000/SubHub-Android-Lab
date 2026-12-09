@@ -44,6 +44,11 @@ public final class LabDirectEditTest {
         eq(java.util.Arrays.toString(LabDirectEdit.wawSelection("وأحمد",0,0,5,1,5)),"[0, 5]");
         eq(java.util.Arrays.toString(LabDirectEdit.wawSelection("وليد",2,0,4,-1,-1)),"[0, 4]");
         eq(del("وأحمد",0,1),"أحمد");
+        eq(del("«(أحمد)»",1,2),"«أحمد»");
+        eq(del("«(أحمد)»",0,1),"(أحمد)");
+        eq(del("«(أحمد)»",6,7),"«أحمد»");
+        eq(del("قال (أحمد) «علي»",4,5),"قال أحمد «علي»");
+        eq(del("قال (أحمد",4,5),"قال أحمد");
         System.out.println("LabDirectEdit: "+checks+" checks passed");
     }
 }
