@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
         LinearLayout tabs=row();
-        TextView title=label("التشكيل 1.16",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
+        TextView title=label("التشكيل 1.17",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
         TextView edit=label("تحرير سابق",13);edit.setGravity(Gravity.CENTER);edit.setBackground(bg(CHIP,EDGE,7));
         tabs.addView(edit,new LinearLayout.LayoutParams(0,dp(36),1));
         edit.setOnClickListener(v->startActivity(new android.content.Intent(this,TextLabActivity.class)));
@@ -128,6 +128,9 @@ public final class MainActivity extends Activity {
         TextView names=label("فحص الأسماء",13);names.setGravity(Gravity.CENTER);names.setBackground(bg(CHIP,EDGE,7));
         experiments.addView(names,new LinearLayout.LayoutParams(0,dp(36),1));
         names.setOnClickListener(v->startActivity(new android.content.Intent(this,NamesLabActivity.class)));
+        TextView windows=label("النافذتان",13);windows.setGravity(Gravity.CENTER);windows.setBackground(bg(CHIP,EDGE,7));
+        experiments.addView(windows,new LinearLayout.LayoutParams(0,dp(36),1));
+        windows.setOnClickListener(v->startActivity(new android.content.Intent(this,FloatingWindowsLabActivity.class)));
         root.addView(experiments);
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
