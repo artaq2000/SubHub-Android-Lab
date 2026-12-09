@@ -299,12 +299,13 @@ public final class FloatingWindowsLabActivity extends Activity {
         icon.setBackground(bg(CHIP,EDGE,7));icon.setContentDescription("دليل الاستخدام");icon.setFocusable(true);icon.setOnClickListener(v->showGuide(section));return icon;
     }
     private void showGuide(String section){
-        String title="delete".equals(section)?"دليل الحذف السريع":"دليل ترتيب الأدوات";
-        String[] steps="delete".equals(section)?new String[]{
+        boolean deletion=section.startsWith("delete"),writingGuide="deleteWriting".equals(section);
+        String title=deletion?"دليل الحذف السريع":"دليل ترتيب الأدوات";
+        String[] steps=deletion?new String[]{
             "اضغط مطولاً على حذف لفتح الخيارات.",
             "اختر طريقة الحذف، ثم اضغط تم لحفظها. إلغاء يعيد الاختيار السابق.",
             "اضغط حذف ضغطة قصيرة لتنفيذ الخيار المحفوظ مباشرةً.",
-            "لتحديد عدة كلمات، المس آخر كلمة بعد بدء التحديد.",
+            writingGuide?"حدد النص المطلوب في خانة الكتابة. التعديلات تبقى في المسودة حتى تحفظها.":"لتحديد عدة كلمات، المس آخر كلمة بعد بدء التحديد.",
             "حذف السطر كاملاً يزيل سطر الترجمة. استخدم تراجع لاستعادته.",
             "إذا اخترت إزالة العلامات أو التشكيل ولم يوجد شيء للإزالة، فلن يُحذف النص."
         }:new String[]{
@@ -494,7 +495,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         equalRow(content,chip(action,GREEN,()->{d.dismiss();accepted.run();}),chip("إلغاء",CHIP,d::dismiss));
     }
     private void addAlternative(){
-        if(!valid()||settings)return;final int target=cue,a=first,b=last;final String key=cues[cue].substring(a,b);
+        if(!valid()||settings)return;deleteDraft=null;group="";showVideo();final int target=cue,a=first,b=last;final String key=cues[cue].substring(a,b);
         LinearLayout content=col();EditText e=new EditText(this);e.setTextColor(INK);e.setHintTextColor(0xffa5b4c5);e.setHint("الصيغة الجديدة");e.setTextSize(17);e.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);e.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         e.setSingleLine(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT);e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN|android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         e.setBackground(bg(BG,0xff60b9be,8));e.setPadding(dp(GAP),dp(GAP),dp(GAP),dp(GAP));content.addView(e,new LinearLayout.LayoutParams(-1,dp(CELL)));
@@ -542,7 +543,7 @@ public final class FloatingWindowsLabActivity extends Activity {
             deleteDraft=null;if(writing)writingDelete=false;else group="";refresh.run();say("تم حفظ خيار الحذف السريع");
         });
         TextView cancel=chip("إلغاء",CHIP,()->{deleteDraft=null;if(writing)writingDelete=false;else group="";refresh.run();});
-        r.addView(guideIcon("delete"),new LinearLayout.LayoutParams(dp(34),dp(CELL)));
+        r.addView(guideIcon(writing?"deleteWriting":"delete"),new LinearLayout.LayoutParams(dp(34),dp(CELL)));
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(CELL),1);cp.leftMargin=dp(GAP);r.addView(cancel,cp);
         LinearLayout.LayoutParams dpDone=new LinearLayout.LayoutParams(0,dp(CELL),1);dpDone.leftMargin=dp(GAP);r.addView(done,dpDone);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(GAP);into.addView(r,rp);
