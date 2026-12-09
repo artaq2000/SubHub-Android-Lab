@@ -344,19 +344,19 @@ public final class FloatingWindowsLabActivity extends Activity {
                 if(!sorting||orderDraft==null||sortPick<0||sortPick>=orderDraft.size())return;
                 String v=orderDraft.get(sortPick);orderDraft.set(sortPick,v.startsWith("-")?id(v):"-"+v);showVideo();
             });
-            enabled(toggle,picked);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(dp(narrow?40:48),dp(CELL));tp.leftMargin=dp(GAP);r.addView(toggle,tp);
+            enabled(toggle,picked);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(cell,dp(CELL));tp.leftMargin=dp(GAP);r.addView(toggle,tp);
         }
         // Keep every fixed control reachable even at minimum width.
-        int base=cell+dp(30)+gap+(sorting?dp(narrow?40:48)+gap:0);
-        int step=dp(narrow?24:32),countWidth=dp(narrow?14:22),titleWidth=dp(narrow?52:76);
+        int base=cell+dp(30)+gap+(sorting?cell+gap:0);
+        int step=dp(narrow?28:32),countWidth=dp(18),titleWidth=dp(78);
         boolean split=base+2*step+countWidth+titleWidth+4*gap>available;
         if(split){LinearLayout.LayoutParams top=new LinearLayout.LayoutParams(-1,-2);if(fixedControls.getChildCount()>0)top.topMargin=gap;fixedControls.addView(r,top);r=row();base=0;}
-        View spacer=new View(this);r.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
+        if(split){View spacer=new View(this);r.addView(spacer,new LinearLayout.LayoutParams(0,1,1));}
         TextView plus=chip("+",0xff304353,()->{beginSettings();rowsDraft=WordToolLayout.rows(rowsDraft+1);showVideo();}),minus=chip("−",0xff304353,()->{beginSettings();rowsDraft=WordToolLayout.rows(rowsDraft-1);showVideo();});
         int toolsCount=0;for(String entry:order())if(sorting||!entry.startsWith("-"))toolsCount++;
         enabled(plus,rows()<4&&LabDeleteChoice.overflow(toolsCount,rows(),columns));enabled(minus,rows()>1);
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(step,dp(CELL));pp.leftMargin=gap;r.addView(plus,pp);TextView count=chip(arabic(rows()),PANEL,null);count.setBackgroundColor(Color.TRANSPARENT);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(dp(narrow?14:22),dp(CELL));np.leftMargin=gap;r.addView(count,np);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(step,dp(CELL));mp.leftMargin=gap;r.addView(minus,mp);
-        TextView title=chip("عدد الصفوف",PANEL,null);title.setTextColor(0xff83cbd3);title.setBackgroundColor(Color.TRANSPARENT);int used=base+2*step+countWidth+4*gap;
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(step,dp(CELL));pp.leftMargin=gap;r.addView(plus,pp);TextView count=chip(arabic(rows()),PANEL,null);count.setBackgroundColor(Color.TRANSPARENT);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(countWidth,dp(CELL));np.leftMargin=gap;r.addView(count,np);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(step,dp(CELL));mp.leftMargin=gap;r.addView(minus,mp);
+        TextView title=chip("عدد الصفوف",PANEL,null);title.setTextColor(0xff83cbd3);title.setBackgroundColor(Color.TRANSPARENT);title.setSingleLine(true);int used=base+2*step+countWidth+4*gap;
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(Math.max(1,Math.min(titleWidth,available-used)),dp(CELL));tp.leftMargin=gap;r.addView(title,tp);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);if(fixedControls.getChildCount()>0)p.topMargin=gap;fixedControls.addView(r,p);
     }
     private void showVideo(){
