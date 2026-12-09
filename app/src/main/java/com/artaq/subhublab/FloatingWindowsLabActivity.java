@@ -17,7 +17,7 @@ import java.util.*;
 /** Standalone sample screen. No production playback, account, or network code. */
 public final class FloatingWindowsLabActivity extends Activity {
     private static final int BG=0xff111922,PANEL=0xff192737,CHIP=0xff233448,EDGE=0xff52677d,INK=0xffe8eff8,GREEN=0xff176044,RED=0xff842c35;
-    private static final String[] SAMPLES={"لا، أبداً!","مع (أحمد علي)!","وقال «فيجاي سالغاونكار» اليوم.","♪ أحبك يا حبيبي ♪","أَحْمَد عَلِيّ عاد","أنت تريد أن تذهب الآن.","هذا كلام غير مفيد الآن","Don't remove (John)!"};
+    private static final String[] SAMPLES={"لا، أبداً!","مع (أحمد علي)!","وقال «فيجاي سالغاونكار» اليوم.","♪ أحبك يا حبيبي ♪","أَحْمَد عَلِيّ عاد","أنت تريد أن تذهب الآن.","هذا كلام غير مفيد الآن","Don't remove (John)!","قال (أحمد) «سأعود قريباً».","«قال (أحمد) الحقيقة».","هذا (اسم غير مكتمل."};
     private static final String[] IDS={"paren","quote","diacritics","symbols"};
     private static final String[] LABELS={"أقواس","تنصيص","تشكيل","رموز"};
     private static final String[] SIGNS={"؟","!","…","،",".","-","؛",":"};
@@ -29,7 +29,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private final ArrayDeque<long[]> historyTimes=new ArrayDeque<>();
     private boolean timelineLocked;
     private FrameLayout videoPane;
-    private View timelineBar,timelineTrack,timelineSeek;
+    private View timelineBar,timelineTrack;
     private TimelineStrip timelineStrip;
     private TextView lockChip;
     private int cue=0,first=-1,last=-1,letter=-1,mode=0,sortPick=-1;
@@ -155,7 +155,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         root.getViewTreeObserver().addOnGlobalLayoutListener(()->{
             maxRootHeight=Math.max(maxRootHeight,root.getHeight());boolean keyboard=keyboardVisible(root);
             int v=!landscape&&mode==3&&keyboard?View.GONE:View.VISIBLE;if(mediaPane.getVisibility()!=v)mediaPane.setVisibility(v);
-            if(landscape){boolean compact=mode==3&&keyboard;int vis=compact?View.GONE:View.VISIBLE;for(View item:new View[]{timelineBar,timelineSeek})if(item!=null&&item.getVisibility()!=vis)item.setVisibility(vis);int trackVis=compact&&stage.getHeight()<dp(115)?View.GONE:View.VISIBLE;if(timelineTrack!=null&&timelineTrack.getVisibility()!=trackVis)timelineTrack.setVisibility(trackVis);}
+            if(landscape){boolean compact=mode==3&&keyboard;int vis=compact?View.GONE:View.VISIBLE;for(View item:new View[]{timelineBar})if(item!=null&&item.getVisibility()!=vis)item.setVisibility(vis);int trackVis=compact&&stage.getHeight()<dp(115)?View.GONE:View.VISIBLE;if(timelineTrack!=null&&timelineTrack.getVisibility()!=trackVis)timelineTrack.setVisibility(trackVis);}
             int top=landscape&&mode==3&&keyboard?View.GONE:View.VISIBLE;if(nav.getVisibility()!=top)nav.setVisibility(top);
             int bottom=(mode==2||mode==3)&&keyboard?View.GONE:View.VISIBLE;for(View item:new View[]{nav2,status})if(item.getVisibility()!=bottom)item.setVisibility(bottom);
             if(mode!=3){inlineKeyboardSeen=false;return;}
@@ -212,8 +212,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         View head=new View(this);head.setBackgroundColor(0xff9b91ff);track.addView(head,new LinearLayout.LayoutParams(dp(2),dp(36)));
         timelineCue=chip("",0xff123338,()->{if(mode==3||mode==2||settings||deleteDraft!=null||"deleted".equals(group))return;if(cues.length>0){closeVideo();first=0;last=cues[cue].length();mode=1;showVideo();}});
         timelineCue.setSingleLine(true);timelineCue.setEllipsize(TextUtils.TruncateAt.END);timelineCue.setBackground(bg(0xff123338,0xff4ecbbc,6));track.addView(timelineCue,new LinearLayout.LayoutParams(0,dp(36),1));}mediaPane.addView(track,new LinearLayout.LayoutParams(-1,dp(48)));timelineTrack=track;
-        SeekBar seek=new SeekBar(this);seek.setMax(100);seek.setProgress(25);seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff83a5b7));mediaPane.addView(seek,new LinearLayout.LayoutParams(-1,dp(26)));timelineSeek=seek;
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){if(cues.length>0&&mode==0){cue=Math.min(cues.length-1,b.getProgress()*cues.length/101);render();}}public void onProgressChanged(SeekBar b,int p,boolean user){}});
+
     }
     /** Toolbar commands never enter the floating word selection mode. */
     private void timelineAction(String action){
@@ -729,7 +728,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     private void applyPair(String mark){
         if(!valid())return;
         ReviewTextDelete.Edit edit=LabSmartPair.direct(cues[cue],first,last,"quote".equals(mark));
-        if(edit==null){say("حدد كلمة أو نطاقاً متوازناً");showVideo();return;}
+        if(edit==null){say("حدد النص كاملاً دون قطع إحدى العلامات");return;}
         commitKeepingSelection(edit.text,edit.start,edit.end);
     }
     private TextView alternativeChip(String form){
