@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
         LinearLayout tabs=row();
-        TextView title=label("التشكيل 1.20",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
+        TextView title=label("التشكيل 1.21",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
         TextView edit=label("تحرير سابق",13);edit.setGravity(Gravity.CENTER);edit.setBackground(bg(CHIP,EDGE,7));
         tabs.addView(edit,new LinearLayout.LayoutParams(0,dp(36),1));
         edit.setOnClickListener(v->startActivity(new android.content.Intent(this,TextLabActivity.class)));
