@@ -75,6 +75,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         super.onCreate(b);landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(b!=null){
+            Bundle forms=b.getBundle("forms");if(forms!=null)for(String k:forms.keySet()){ArrayList<String> v=forms.getStringArrayList(k);if(v!=null)addedForms.put(k,v);}
             String[] a=b.getStringArray("cues");if(a!=null&&a.length>0)cues=a;
             cue=Math.max(0,Math.min(cues.length-1,b.getInt("cue")));mode=b.getInt("mode");first=b.getInt("first",-1);last=b.getInt("last",-1);
             group=b.getString("group","");letter=b.getInt("letter",-1);draft=b.getString("draft","");writingDelete=b.getBoolean("writingDelete");
@@ -105,7 +106,7 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle b){
         if(mode==2&&input!=null){draft=input.getText().toString();b.putInt("a",input.getSelectionStart());b.putInt("b",input.getSelectionEnd());}
-        super.onSaveInstanceState(b);b.putStringArray("cues",cues);b.putInt("cue",cue);b.putInt("mode",mode);b.putInt("first",first);b.putInt("last",last);b.putInt("letter",letter);b.putString("group",group);
+        super.onSaveInstanceState(b);Bundle forms=new Bundle();for(Map.Entry<String,List<String>> entry:addedForms.entrySet())forms.putStringArrayList(entry.getKey(),new ArrayList<>(entry.getValue()));b.putBundle("forms",forms);b.putStringArray("cues",cues);b.putInt("cue",cue);b.putInt("mode",mode);b.putInt("first",first);b.putInt("last",last);b.putInt("letter",letter);b.putString("group",group);
         b.putString("draft",draft);b.putBoolean("writingDelete",writingDelete);b.putString("pendingMark",pendingMark);b.putBoolean("rangePicking",rangePicking);b.putBoolean("symbolBefore",symbolBefore);
         b.putStringArrayList("draftUndo",new ArrayList<>(draftUndo));b.putInt("historySize",history.size());int n=0;for(String[] h:history)b.putStringArray("h"+n++,h);
     }
@@ -114,7 +115,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         SpannableString s=new SpannableString(cues[cue]);if(mode==1&&valid()){
             s.setSpan(new BackgroundColorSpan(0xff245d50),first,last,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if("diacritics".equals(group)&&letter>=0){List<ArabicLetterEdit.Range> a=VideoWordEdit.letters(cues[cue],first,last);if(letter<a.size()){ArabicLetterEdit.Range r=a.get(letter);s.setSpan(new BackgroundColorSpan(0xff2489a0),r.start,r.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}}
-        }subtitle.setText(s);number.setText((cue+1)+" / "+cues.length);
+        }subtitle.setText(s);number.setText(arabic(cue+1)+" / "+arabic(cues.length));
     }
     private void navigate(int step){if(mode==2){say("احفظ أو أغلق نافذة الكتابة أولاً");return;}closeVideo();cue=(cue+step+cues.length)%cues.length;render();}
     private void chooseAt(int offset){
@@ -239,8 +240,10 @@ public final class FloatingWindowsLabActivity extends Activity {
     }
     private TextView toolChip(String id){TextView v=chip(label(id),CHIP,()->runTool(id));if("clear".equals(id)||"clearDiacritics".equals(id)){ReviewTextDelete.Action a="clear".equals(id)?ReviewTextDelete.Action.MARKS:ReviewTextDelete.Action.DIACRITICS;ReviewTextDelete.Edit e=ReviewTextDelete.apply(cues[cue],first,last,a);enabled(v,e!=null&&!cues[cue].equals(e.text));}return v;}
     private void drawRows(List<View> chips){
-        int count=chips.size(),n=WordToolLayout.occupiedRows(rows(),count);List<List<View>> list=new ArrayList<>();for(int i=0;i<n;i++)list.add(new ArrayList<>());
-        for(int i=0;i<count;i++)list.get(WordToolLayout.rowFor(i,count,rows())).add(chips.get(i));for(List<View> r:list)if(!r.isEmpty())strip(body,r,90);
+        int count=chips.size();if(count==0)return;int width=Math.min(stage.getWidth(),Math.max(dp(250),wantedW))-dp(settings?12:46);
+        int cell=Math.max(64,(int)((width-dp(12))/getResources().getDisplayMetrics().density/4));
+        int n=WordToolLayout.occupiedRows(Math.min(rows(),Math.max(1,(count+3)/4)),count);List<List<View>> list=new ArrayList<>();for(int i=0;i<n;i++)list.add(new ArrayList<>());
+        for(int i=0;i<count;i++)list.get(WordToolLayout.rowFor(i,count,n)).add(chips.get(i));for(List<View> r:list)if(!r.isEmpty())strip(body,r,cell);
     }
     private void drawSettings(){
         settingsControls(true);
@@ -332,7 +335,7 @@ public final class FloatingWindowsLabActivity extends Activity {
         input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){if(!internal){if(draftUndo.size()>=50)draftUndo.removeFirst();draftUndo.addLast(s.toString());}}public void onTextChanged(CharSequence s,int st,int before,int count){}public void afterTextChanged(Editable e){draft=e.toString();}});
         render();remeasure();input.requestFocus();if(!restore)input.post(()->{if(mode==2&&input!=null)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);});
     }
-    private void rebuildWritingActions(LinearLayout actions){actions.removeAllViews();strip(actions,Arrays.asList(chip("حفظ",GREEN,this::saveWriting),chip("حذف ذكي",writingDelete?RED:CHIP,()->{writingDelete=!writingDelete;rebuildWritingActions(actions);}),chip("تراجع",CHIP,this::undoWriting)),86);if(writingDelete)drawDelete(actions,true);remeasure();}
+    private void rebuildWritingActions(LinearLayout actions){actions.removeAllViews();equalRow(actions,chip("حفظ",GREEN,this::saveWriting),chip("حذف",writingDelete?RED:CHIP,()->{writingDelete=!writingDelete;rebuildWritingActions(actions);}),chip("تراجع",CHIP,this::undoWriting));if(writingDelete)drawDelete(actions,true);remeasure();}
     private void undoWriting(){if(draftUndo.isEmpty()||input==null)return;internal=true;try{input.setText(draftUndo.removeLast());input.setSelection(input.length());}finally{internal=false;}}
     private void saveWriting(){if(input==null)return;String s=input.getText().toString();if(s.length()>400||!VideoWordEdit.hasVisibleText(s)){say("النص فارغ أو طويل جداً");return;}commit(s);finishWriting();say("تم حفظ النص");}
     private void closeWriting(){if(input!=null&&!cues[cue].equals(input.getText().toString()))new AlertDialog.Builder(this).setTitle("تعديلات غير محفوظة").setMessage("هل تريد تجاهل المسودة؟").setNegativeButton("متابعة الكتابة",null).setPositiveButton("تجاهل",(d,w)->finishWriting()).show();else finishWriting();}
