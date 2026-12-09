@@ -6,8 +6,8 @@ android {
         applicationId 'com.artaq.subhublab'
         minSdk 26
         targetSdk 34
-        versionCode 18
-        versionName '1.17' // Rebuild after correcting the isolated test import
+        versionCode 19
+        versionName '1.18'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
