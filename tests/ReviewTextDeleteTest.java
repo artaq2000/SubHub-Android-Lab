@@ -1,6 +1,6 @@
 package com.artaq.subhublab;
 
-import static com.artaq.subhub.ReviewTextDelete.Action.*;
+import static com.artaq.subhublab.ReviewTextDelete.Action.*;
 
 public final class ReviewTextDeleteTest {
     private static int count;
