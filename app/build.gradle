@@ -7,7 +7,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode 18
-        versionName '1.17'
+        versionName '1.17' // Rebuild after correcting the isolated test import
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
