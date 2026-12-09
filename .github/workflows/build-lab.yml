@@ -55,6 +55,10 @@ jobs:
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java app/src/main/java/com/artaq/subhublab/ReviewTextDelete.java app/src/main/java/com/artaq/subhublab/UnifiedLabText.java app/src/main/java/com/artaq/subhublab/LabSelection.java tests/LabSelectionTest.java
           java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabSelectionTest
+      - name: Test quick delete and horizontal overflow
+        run: |
+          javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/ArabicLetterEdit.java app/src/main/java/com/artaq/subhublab/ReviewTextDelete.java app/src/main/java/com/artaq/subhublab/LabDeleteChoice.java tests/LabDeleteChoiceTest.java
+          java -cp /tmp/subhub-lab-tests com.artaq.subhublab.LabDeleteChoiceTest
       - name: Test names review
         run: |
           javac -encoding UTF-8 -d /tmp/subhub-lab-tests app/src/main/java/com/artaq/subhublab/NamesLabModel.java tests/NamesLabModelTest.java
