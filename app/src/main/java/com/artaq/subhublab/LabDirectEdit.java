@@ -39,7 +39,8 @@ final class LabDirectEdit {
         if(s.codePointCount(a,b)==1&&!part(s.codePointAt(a))){
             Matcher m=TAG.matcher(s);while(m.find())if(a<m.end()&&b>m.start())return null;
             if(PAIRS.indexOf(s.codePointAt(a))>=0){
-                ReviewTextDelete.Edit pair=ReviewTextDelete.apply(s,a,b,ReviewTextDelete.Action.MARKS);
+                ReviewTextDelete.Edit pair=LabSmartPair.deletePair(s,a);
+                if(pair==null&&("♪♫♬♩".indexOf(s.charAt(a))>=0||TAG.matcher(s).find()))pair=ReviewTextDelete.apply(s,a,b,ReviewTextDelete.Action.MARKS);
                 if(pair!=null)return pair;
             }
             return new ReviewTextDelete.Edit(s.substring(0,a)+s.substring(b),a,a);
