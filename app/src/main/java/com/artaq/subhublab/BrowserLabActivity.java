@@ -40,6 +40,8 @@ public final class BrowserLabActivity extends Activity {
     private boolean pageFailed;
     private int blockedNavigations;
     private int diagnosisGeneration;
+    private int resourceNotices, resourceErrors, httpErrors;
+    private boolean diagnosticSample;
     private String chosenLabel="", chosenPage="";
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button button(String label,Runnable action){
@@ -72,6 +74,8 @@ public final class BrowserLabActivity extends Activity {
         LinearLayout bookmarks=row();root.addView(bookmarks);
         for(Button b:new Button[]{button("حفظ الصفحة",this::savePage),button("المحفوظات",this::savedPages),button("فحص التشغيل",this::inspectPlayback)})
             bookmarks.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));
+        Button sample=button("اختبار فيديو تجريبي",this::openDiagnosticSample);
+        root.addView(sample,new LinearLayout.LayoutParams(-1,dp(36)));
         status=new TextView(this);status.setTextColor(0xff9bd6d8);status.setTextSize(12);
         status.setGravity(Gravity.END);status.setPadding(dp(6),dp(4),dp(6),dp(4));
         root.addView(status,new LinearLayout.LayoutParams(-1,-2));
@@ -107,13 +111,22 @@ public final class BrowserLabActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){
                 pageGeneration++;pageLoading=true;pageFailed=false;chosenLabel="";chosenPage="";
+                resourceNotices=0;resourceErrors=0;httpErrors=0;
             }
             @Override public void onPageFinished(WebView v,String url){
                 if(destroyed||v!=web||!url.equals(v.getUrl()))return;
                 pageLoading=false;address.setText(url);
                 if(!pageFailed)notice("الصفحة جاهزة — النوافذ الممنوعة: "+blockedWindows);
             }
+            // Aggregate callbacks only, no request addresses, headers or response bodies.
+            @Override public void onLoadResource(WebView v,String ignored){
+                if(!destroyed&&v==web&&resourceNotices<Integer.MAX_VALUE)resourceNotices++;
+            }
+            @Override public void onReceivedHttpError(WebView v,WebResourceRequest req,android.webkit.WebResourceResponse response){
+                if(!destroyed&&v==web&&httpErrors<Integer.MAX_VALUE)httpErrors++;
+            }
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError err){
+                if(!destroyed&&v==web&&resourceErrors<Integer.MAX_VALUE)resourceErrors++;
                 if(req.isForMainFrame()&&v==web){pageFailed=true;pageLoading=false;notice("تعذر فتح الصفحة: "+err.getDescription());}
             }
         });
@@ -121,6 +134,7 @@ public final class BrowserLabActivity extends Activity {
         address.setText(previous);notice("ألصق عنوان HTTPS ثم اضغط فتح");
         if(saved!=null){
             currentHost=saved.getString("host","");
+            diagnosticSample=saved.getBoolean("sample",false);
             blockedWindows=saved.getInt("blocked",0);blockedNavigations=saved.getInt("blockedNav",0);
             if(web.restoreState(saved)!=null&&web.getUrl()!=null)address.setText(web.getUrl());
         }
@@ -144,7 +158,7 @@ public final class BrowserLabActivity extends Activity {
     }
     private void load(Uri u){
         if(destroyed||web==null||!valid(u))return;
-        currentHost=u.getHost();address.setText(u.toString());
+        diagnosticSample=false;currentHost=u.getHost();address.setText(u.toString());
         getPreferences(MODE_PRIVATE).edit().putString("address",u.toString()).apply();
         notice("جارٍ فتح الصفحة");web.loadUrl(u.toString());
     }
@@ -155,6 +169,14 @@ public final class BrowserLabActivity extends Activity {
             while((n=in.read(buffer))!=-1)bytes.write(buffer,0,n);
             return bytes.toString("UTF-8");
         }
+    }
+    private void openDiagnosticSample(){
+        if(destroyed||web==null)return;
+        // Self-contained synthetic animation, never downloads a video.
+        diagnosticSample=true;currentHost="lab.invalid";
+        web.loadDataWithBaseURL("https://lab.invalid/watch/sample",
+            "<!doctype html><html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#101820;color:white;font-family:sans-serif'><h3>Local playback test</h3><canvas id='c' width='320' height='180' style='display:none'></canvas><video id='v' muted playsinline controls style='width:100%;background:black'></video><p><button id='go'>Play test animation</button></p><p id='msg'>Generated locally; no remote media.</p><script>const c=document.getElementById('c'),v=document.getElementById('v'),g=c.getContext('2d');let n=0;function draw(){g.fillStyle='#16324a';g.fillRect(0,0,320,180);g.fillStyle='#40cfad';g.fillRect(n++%280,70,40,40);requestAnimationFrame(draw)}draw();document.getElementById('go').onclick=async()=>{try{if(!v.srcObject)v.srcObject=c.captureStream(15);await v.play();}catch(e){document.getElementById('msg').textContent='Sample unavailable on this WebView';}};</script></body></html>",
+            "text/html","UTF-8",null);
     }
     // One user-initiated snapshot, no polling, no injection of click handlers.
     private void inspectPlayback(){
@@ -175,14 +197,21 @@ public final class BrowserLabActivity extends Activity {
                 report.append("تحميل الصفحة: ").append(pageFailed?"خطأ":pageLoading?"جارٍ التحميل":"complete".equals(info.optString("ready"))?"اكتمل":"لم يكتمل").append('\n');
                 report.append("النوافذ الإضافية الممنوعة: ").append(blockedWindows).append('\n');
                 report.append("الانتقالات التلقائية الممنوعة: ").append(blockedNavigations).append('\n');
+                report.append("إشعارات تحميل الموارد: ").append(resourceNotices).append('\n');
+                report.append("أخطاء تحميل الموارد: ").append(resourceErrors).append('\n');
+                report.append("استجابات HTTP غير الناجحة: ").append(httpErrors).append('\n');
                 report.append("عناصر الفيديو في الصفحة: ").append(media.optInt("total")).append('\n');
+                if(media.optInt("total")==0&&info.optInt("frames")>0){
+                    report.append("إطارات مضمّنة موجودة؛ حالة تشغيلها غير معروفة.").append('\n');
+                }else{
                 report.append("تشغيل محتمل: ").append(media.optInt("active")).append('\n');
                 report.append("متوقف مؤقتاً: ").append(media.optInt("paused")).append('\n');
                 report.append("تحميل أو انتظار بيانات: ").append(media.optInt("loading")).append('\n');
                 report.append("أخطاء الفيديو: ").append(media.optInt("error")).append('\n');
                 report.append("انتهى: ").append(media.optInt("ended")).append('\n');
+                }
                 report.append("إطارات مضمّنة ظاهرة: ").append(info.optInt("frames")).append('\n');
-                report.append("الحالة لقطة لحظية؛ لا تؤكد استمرار التشغيل ولا تفحص محتوى الإطارات الخارجية.");
+                report.append("العدادات تخص جميع الموارد المرصودة، وليست دليلاً على وصول بث الفيديو. الحالة لقطة لحظية ولا تفحص محتوى الإطارات الخارجية.");
                 new AlertDialog.Builder(this).setTitle("تشخيص التشغيل").setMessage(report.toString())
                     .setPositiveButton("إغلاق",null).show();
             }catch(Exception e){notice("تعذر قراءة حالة الصفحة");}
@@ -228,6 +257,7 @@ public final class BrowserLabActivity extends Activity {
         catch(Exception ignored){return new JSONArray();}
     }
     private void savePage(){
+        if(diagnosticSample){notice("العينة محلية ولا تحتاج إلى حفظ");return;}
         if(web==null||web.getUrl()==null||!valid(Uri.parse(web.getUrl()))){notice("افتح صفحة أولاً");return;}
         final String page=web.getUrl();final int generation=pageGeneration;
         EditText name=new EditText(this);name.setSingleLine(true);
@@ -265,6 +295,7 @@ public final class BrowserLabActivity extends Activity {
 
     private void backPage(){
         if(web!=null&&web.canGoBack()){
+            diagnosticSample=false;
             android.webkit.WebBackForwardList history=web.copyBackForwardList();
             int n=history.getCurrentIndex();
             if(n>0){String u=history.getItemAtIndex(n-1).getUrl();Uri uri=Uri.parse(u);if(valid(uri))currentHost=uri.getHost();}
@@ -273,7 +304,7 @@ public final class BrowserLabActivity extends Activity {
     }
     @Override public void onBackPressed(){backPage();}
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putString("host",currentHost);out.putInt("blocked",blockedWindows);out.putInt("blockedNav",blockedNavigations);
+        super.onSaveInstanceState(out);out.putString("host",currentHost);out.putInt("blocked",blockedWindows);out.putInt("blockedNav",blockedNavigations);out.putBoolean("sample",diagnosticSample);
         if(web!=null)web.saveState(out);
     }
     @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}

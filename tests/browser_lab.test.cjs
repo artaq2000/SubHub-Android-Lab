@@ -20,3 +20,8 @@ assert.deepEqual(state('/watch/sample').media,{total:5,active:1,paused:1,loading
 assert.equal(state('/watch/sample').frames,1);
 assert(!/\.click\s*\(|fetch\s*\(|XMLHttpRequest|\.src\b|\.href\b|setInterval/.test(snap));
 console.log('Playback diagnostic checks passed');
+
+assert.equal(state('/watch/movie/1300968').kind,'detail');
+assert.equal(state('/watch/tv/123/1/2').kind,'detail');
+assert.deepEqual(run(buttons,'/watch/movie/1300968'),run(buttons));
+assert.deepEqual(run(buttons,'/movie'),[]);

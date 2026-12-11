@@ -1,7 +1,7 @@
 (function(){
   var out=[], seen=new Set();
   var path=String(location.pathname||'/').toLowerCase().replace(/\/+$/,'')||'/';
-  var detail=/^\/(?:watch\/[^/]+|(?:movie|tv)\/[^/]+)$/.test(path);
+  var detail=/^\/(?:watch\/[^/]+(?:\/[^/]+)*|(?:movie|tv)\/[^/]+)$/.test(path);
   if(path==='/'||(!detail&&/^\/(?:movie|movies|tv|tv-series|search|genre|genres|country|countries|trending|home)(?:\/.*)?$/.test(path)))return out;
   document.querySelectorAll('button,[role=button],[data-server]').forEach(function(e){
     if(e.closest('nav,header,footer,[role=navigation],[role=menu]'))return;

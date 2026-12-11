@@ -6,8 +6,8 @@ android {
         applicationId 'com.artaq.subhublab'
         minSdk 26
         targetSdk 34
-        versionCode 36
-        versionName '1.35'
+        versionCode 37
+        versionName '1.36'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

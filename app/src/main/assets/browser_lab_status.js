@@ -2,7 +2,7 @@
   // Snapshot of the top document only; no resource URLs, headers, or requests.
   var path=String(location.pathname||'/').toLowerCase().replace(/\/+$/,'')||'/';
   var catalog=/^\/(?:movie|movies|tv|tv-series|search|genre|genres|country|countries|trending|home)(?:\/.*)?$/.test(path);
-  var detail=/^\/(?:watch\/[^/]+|(?:movie|tv)\/[^/]+)$/.test(path);
+  var detail=/^\/(?:watch\/[^/]+(?:\/[^/]+)*|(?:movie|tv)\/[^/]+)$/.test(path);
   if(detail)catalog=false;
   var kind=path==='/'||catalog?'catalog':detail?'detail':'unknown';
   var visible=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
