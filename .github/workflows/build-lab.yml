@@ -115,6 +115,17 @@ jobs:
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=320x180:rate=24" -t 3 -an -c:v libx264 -profile:v baseline -level:v 3.0 -pix_fmt yuv420p -movflags +faststart app/src/main/assets/lab_sample.mp4
           ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,pix_fmt -of default=nw=1 app/src/main/assets/lab_sample.mp4
           ffmpeg -hide_banner -loglevel error -xerror -i app/src/main/assets/lab_sample.mp4 -f null -
+      - name: Verify isolated player UI boundaries
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/artaq/subhublab/NativePlaybackLabActivity.java').read_text()
+          for part in ('setEnableDecoderFallback(true)', 'ACTION_OPEN_DOCUMENT', 'clearOverridesOfType', 'setResizeMode', 'onSaveInstanceState', 'player.release()', 'asset:///lab_sample.mp4'):
+              assert part in s, part
+          for part in ('http://', 'https://', 'addJavascriptInterface', 'shouldInterceptRequest'):
+              assert part not in s, part
+          print('Local player UI boundaries: PASS')
+          PY
       - name: Build test APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
