@@ -1,0 +1,10 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+const script=fs.readFileSync('app/src/main/assets/browser_lab_inspect.js','utf8');
+const el=(text,opts={})=>({innerText:text,closest:()=>opts.menu?{}:null,getBoundingClientRect:()=>({width:opts.hidden?0:100,height:30}),getAttribute:()=>null,hasAttribute:k=>k==='data-server'&&!!opts.explicit});
+const menu=['TV Shows','New','Trending','Genres','Countries','My List'].map(t=>el(t,{menu:true}));
+const buttons=[...menu,el('PLAY NOW'),el('Watch now'),el('VIP server Recommended'),el('2 Server 2 sample'),el('Server 3 sample'),el('Server 4 hidden',{hidden:true}),el('Known',{explicit:true}),el('Known',{explicit:true}),el('Not working?')];
+const run=els=>JSON.parse(JSON.stringify(vm.runInNewContext(script,{document:{querySelectorAll:()=>els},getComputedStyle:()=>({visibility:'visible',display:'block'})})));
+assert.deepEqual(run(menu),[]);
+assert.deepEqual(run(buttons),['VIP server Recommended','2 Server 2 sample','Server 3 sample','Known']);
+assert(!/\.click\s*\(|fetch\s*\(|XMLHttpRequest|\.src\b|\.href\b/.test(script));
+console.log('Browser lab read-only control checks passed');

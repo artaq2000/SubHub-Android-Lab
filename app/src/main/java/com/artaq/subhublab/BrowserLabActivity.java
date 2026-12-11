@@ -35,6 +35,8 @@ public final class BrowserLabActivity extends Activity {
     private String currentHost="";
     private AlertDialog navigationPrompt;
     private boolean destroyed;
+    private int pageGeneration;
+    private String chosenLabel="", chosenPage="";
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button button(String label,Runnable action){
         Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(13);
@@ -63,6 +65,9 @@ public final class BrowserLabActivity extends Activity {
         LinearLayout controls=row();root.addView(controls);
         for(Button b:new Button[]{button("رجوع",this::backPage),button("تحديث",()->{if(web!=null)web.reload();}),button("فحص الأزرار",this::inspectButtons),button("إغلاق",this::finish)})
             controls.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));
+        LinearLayout bookmarks=row();root.addView(bookmarks);
+        for(Button b:new Button[]{button("حفظ الصفحة",this::savePage),button("المحفوظات",this::savedPages)})
+            bookmarks.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));
         status=new TextView(this);status.setTextColor(0xff9bd6d8);status.setTextSize(12);
         status.setGravity(Gravity.END);status.setPadding(dp(6),dp(4),dp(6),dp(4));
         root.addView(status,new LinearLayout.LayoutParams(-1,-2));
@@ -95,6 +100,9 @@ public final class BrowserLabActivity extends Activity {
                     navigationPrompt.show();
                 }else notice("تم منع انتقال تلقائي إلى موقع آخر");
                 return true;
+            }
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){
+                pageGeneration++;chosenLabel="";chosenPage="";
             }
             @Override public void onPageFinished(WebView v,String url){
                 if(destroyed||v!=web||!url.equals(v.getUrl()))return;
@@ -140,17 +148,75 @@ public final class BrowserLabActivity extends Activity {
     private void inspectButtons(){
         if(web==null||web.getUrl()==null){notice("افتح صفحة أولاً");return;}
         final String page=web.getUrl();
-        web.evaluateJavascript("(function(){var out=[],seen=new Set();document.querySelectorAll('button,[role=button],[data-server]').forEach(function(e){if(e.closest('nav,header,footer,[role=navigation]'))return;var r=e.getBoundingClientRect(),s=getComputedStyle(e);if(!r.width||!r.height||s.visibility==='hidden'||s.display==='none')return;var t=String(e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim();if(!t||t.length>120||(!e.hasAttribute('data-server')&&!/^(?:\\d{1,3}\\s+)?(?:server\\s+\\d{1,3}\\b|vip server\\b)/i.test(t)))return;if(!seen.has(t)&&out.length<50){seen.add(t);out.push(t);}});return out;})()",raw->{
-            if(destroyed||web==null||!page.equals(web.getUrl()))return;
+        final int generation=pageGeneration;
+        final String source;
+        try(java.io.InputStream in=getAssets().open("browser_lab_inspect.js")){
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            byte[] buffer=new byte[4096];int n;
+            while((n=in.read(buffer))!=-1)bytes.write(buffer,0,n);
+            source=bytes.toString("UTF-8");
+        }catch(java.io.IOException e){notice("تعذر تحميل الفحص");return;}
+        web.evaluateJavascript(source,raw->{
+            if(destroyed||web==null||generation!=pageGeneration||!page.equals(web.getUrl()))return;
             try{
-                JSONArray arr=new JSONArray(raw);StringBuilder b=new StringBuilder();
-                for(int i=0;i<arr.length();i++)b.append(i==0?"":"\n").append(arr.getString(i));
-                new AlertDialog.Builder(this).setTitle("عناصر واضحة في الصفحة")
-                    .setMessage(arr.length()==0?"لم أجد أزراراً مؤكدة. استخدم الصفحة مباشرةً.":b.toString())
-                    .setPositiveButton("إغلاق",null).show();
+                JSONArray arr=new JSONArray(raw);
+                if(arr.length()==0){
+                    new AlertDialog.Builder(this).setTitle("فحص الأزرار")
+                        .setMessage("لم أجد أزراراً مؤكدة. استخدم الصفحة مباشرةً.")
+                        .setPositiveButton("إغلاق",null).show();return;
+                }
+                String[] items=new String[arr.length()];
+                for(int i=0;i<arr.length();i++)items[i]=arr.getString(i);
+                new AlertDialog.Builder(this).setTitle("عناصر واضحة — اختر اسماً فقط")
+                    .setItems(items,(dialog,which)->{
+                        if(destroyed||web==null||generation!=pageGeneration||!page.equals(web.getUrl()))return;
+                        chosenLabel=items[which];chosenPage=page;
+                        notice("الاسم المختار: "+chosenLabel+" — استخدم الصفحة يدوياً");
+                    }).setNegativeButton("إغلاق",null).show();
             }catch(Exception ex){notice("تعذر قراءة الأزرار");}
         });
     }
+    // Local ordinary bookmarks, not video or iframe URLs. No extraction or automatic clicks.
+    private JSONArray bookmarks(){
+        try{return new JSONArray(getPreferences(MODE_PRIVATE).getString("bookmarks","[]"));}
+        catch(Exception ignored){return new JSONArray();}
+    }
+    private void savePage(){
+        if(web==null||web.getUrl()==null||!valid(Uri.parse(web.getUrl()))){notice("افتح صفحة أولاً");return;}
+        final String page=web.getUrl();final int generation=pageGeneration;
+        EditText name=new EditText(this);name.setSingleLine(true);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+        name.setText(page.equals(chosenPage)&&!chosenLabel.isEmpty()?chosenLabel:web.getTitle());
+        new AlertDialog.Builder(this).setTitle("حفظ عنوان الصفحة محلياً").setView(name)
+            .setMessage("يحفظ عنوان الصفحة فقط، وليس رابط الفيديو.")
+            .setNegativeButton("إلغاء",null).setPositiveButton("حفظ",(d,w)->{
+                if(destroyed||web==null||generation!=pageGeneration||!page.equals(web.getUrl())){notice("تغيرت الصفحة، أعد المحاولة");return;}
+                String label=name.getText().toString().trim();if(label.isEmpty())label="صفحة محفوظة";
+                try{
+                    JSONArray old=bookmarks(),next=new JSONArray();
+                    org.json.JSONObject entry=new org.json.JSONObject();entry.put("title",label);entry.put("url",page);next.put(entry);
+                    for(int i=0;i<old.length()&&next.length()<40;i++){
+                        org.json.JSONObject obj=old.optJSONObject(i);
+                        if(obj!=null&&!(page.equals(obj.optString("url"))&&label.equals(obj.optString("title"))))next.put(obj);
+                    }
+                    getPreferences(MODE_PRIVATE).edit().putString("bookmarks",next.toString()).apply();
+                    notice("تم حفظ عنوان الصفحة");
+                }catch(Exception e){notice("تعذر الحفظ");}
+            }).show();
+    }
+    private void savedPages(){
+        JSONArray data=bookmarks();java.util.ArrayList<String> names=new java.util.ArrayList<>(),urls=new java.util.ArrayList<>();
+        for(int i=0;i<data.length();i++){
+            org.json.JSONObject obj=data.optJSONObject(i);if(obj==null)continue;
+            String url=obj.optString("url");if(!valid(Uri.parse(url)))continue;
+            names.add(obj.optString("title","صفحة محفوظة")+"\n"+Uri.parse(url).getHost());urls.add(url);
+        }
+        if(names.isEmpty()){notice("لا توجد صفحات محفوظة");return;}
+        new AlertDialog.Builder(this).setTitle("الصفحات المحفوظة")
+            .setItems(names.toArray(new String[0]),(d,w)->load(Uri.parse(urls.get(w))))
+            .setNegativeButton("إغلاق",null).show();
+    }
+
     private void backPage(){
         if(web!=null&&web.canGoBack()){
             android.webkit.WebBackForwardList history=web.copyBackForwardList();

@@ -102,6 +102,8 @@ jobs:
           "$browser" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --allow-file-access-from-files --dump-dom "file://$PWD/app/src/main/assets/direction_lab.html" > /tmp/direction-lab-dom.html
           grep -o 'data-test="[^"]*" data-checks="[^"]*"' /tmp/direction-lab-dom.html
           grep -q 'data-test="PASS"' /tmp/direction-lab-dom.html
+      - name: Test browser lab read-only controls
+        run: node tests/browser_lab.test.cjs
       - name: Build test APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
