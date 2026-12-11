@@ -22,3 +22,4 @@ dependencies {
 }
 
 // AndroidX enabled in root gradle.properties; retry lab build.
+// Install missing FFmpeg tools before verifying the generated test fixture.
