@@ -36,6 +36,10 @@ public final class BrowserLabActivity extends Activity {
     private AlertDialog navigationPrompt;
     private boolean destroyed;
     private int pageGeneration;
+    private boolean pageLoading;
+    private boolean pageFailed;
+    private int blockedNavigations;
+    private int diagnosisGeneration;
     private String chosenLabel="", chosenPage="";
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button button(String label,Runnable action){
@@ -66,7 +70,7 @@ public final class BrowserLabActivity extends Activity {
         for(Button b:new Button[]{button("رجوع",this::backPage),button("تحديث",()->{if(web!=null)web.reload();}),button("فحص الأزرار",this::inspectButtons),button("إغلاق",this::finish)})
             controls.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));
         LinearLayout bookmarks=row();root.addView(bookmarks);
-        for(Button b:new Button[]{button("حفظ الصفحة",this::savePage),button("المحفوظات",this::savedPages)})
+        for(Button b:new Button[]{button("حفظ الصفحة",this::savePage),button("المحفوظات",this::savedPages),button("فحص التشغيل",this::inspectPlayback)})
             bookmarks.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));
         status=new TextView(this);status.setTextColor(0xff9bd6d8);status.setTextSize(12);
         status.setGravity(Gravity.END);status.setPadding(dp(6),dp(4),dp(6),dp(4));
@@ -89,7 +93,7 @@ public final class BrowserLabActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
                 Uri u=req.getUrl();
                 if(!req.isForMainFrame())return false;
-                if(!valid(u)){notice("تم منع رابط غير HTTPS");return true;}
+                if(!valid(u)){blockedNavigations++;notice("تم منع رابط غير HTTPS");return true;}
                 if(sameHost(currentHost,u.getHost()))return false;
                 // The operator decides whether a cross-site top-level navigation is intended.
                 if(req.hasGesture()){
@@ -98,25 +102,26 @@ public final class BrowserLabActivity extends Activity {
                         .setTitle("فتح موقع آخر؟").setMessage(u.getHost())
                         .setNegativeButton("إلغاء",null).setPositiveButton("فتح",(d,w)->load(u)).create();
                     navigationPrompt.show();
-                }else notice("تم منع انتقال تلقائي إلى موقع آخر");
+                }else {blockedNavigations++;notice("تم منع انتقال تلقائي إلى موقع آخر");}
                 return true;
             }
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){
-                pageGeneration++;chosenLabel="";chosenPage="";
+                pageGeneration++;pageLoading=true;pageFailed=false;chosenLabel="";chosenPage="";
             }
             @Override public void onPageFinished(WebView v,String url){
                 if(destroyed||v!=web||!url.equals(v.getUrl()))return;
-                address.setText(url);notice("الصفحة جاهزة — النوافذ الممنوعة: "+blockedWindows);
+                pageLoading=false;address.setText(url);
+                if(!pageFailed)notice("الصفحة جاهزة — النوافذ الممنوعة: "+blockedWindows);
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError err){
-                if(req.isForMainFrame())notice("تعذر فتح الصفحة: "+err.getDescription());
+                if(req.isForMainFrame()&&v==web){pageFailed=true;pageLoading=false;notice("تعذر فتح الصفحة: "+err.getDescription());}
             }
         });
         String previous=getPreferences(MODE_PRIVATE).getString("address","");
         address.setText(previous);notice("ألصق عنوان HTTPS ثم اضغط فتح");
         if(saved!=null){
             currentHost=saved.getString("host","");
-            blockedWindows=saved.getInt("blocked",0);
+            blockedWindows=saved.getInt("blocked",0);blockedNavigations=saved.getInt("blockedNav",0);
             if(web.restoreState(saved)!=null&&web.getUrl()!=null)address.setText(web.getUrl());
         }
     }
@@ -143,6 +148,47 @@ public final class BrowserLabActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putString("address",u.toString()).apply();
         notice("جارٍ فتح الصفحة");web.loadUrl(u.toString());
     }
+    private String readDiagnosticAsset(String name) throws java.io.IOException {
+        try(java.io.InputStream in=getAssets().open(name)){
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            byte[] buffer=new byte[4096];int n;
+            while((n=in.read(buffer))!=-1)bytes.write(buffer,0,n);
+            return bytes.toString("UTF-8");
+        }
+    }
+    // One user-initiated snapshot, no polling, no injection of click handlers.
+    private void inspectPlayback(){
+        if(web==null||web.getUrl()==null){notice("افتح صفحة أولاً");return;}
+        final String page=web.getUrl();final int generation=pageGeneration,request=++diagnosisGeneration;
+        final String source;
+        try{source=readDiagnosticAsset("browser_lab_status.js");}
+        catch(java.io.IOException e){notice("تعذر تحميل الفحص");return;}
+        web.evaluateJavascript(source,raw->{
+            if(destroyed||web==null||request!=diagnosisGeneration||generation!=pageGeneration||!page.equals(web.getUrl()))return;
+            try{
+                org.json.JSONObject info=new org.json.JSONObject(raw);
+                org.json.JSONObject media=info.getJSONObject("media");
+                String kind=info.optString("kind");
+                String phase="catalog".equals(kind)?"الرئيسية أو قائمة تصفح":"detail".equals(kind)?"صفحة تفاصيل":"نوع غير محدد";
+                StringBuilder report=new StringBuilder();
+                report.append("نوع الصفحة: ").append(phase).append('\n');
+                report.append("تحميل الصفحة: ").append(pageFailed?"خطأ":pageLoading?"جارٍ التحميل":"complete".equals(info.optString("ready"))?"اكتمل":"لم يكتمل").append('\n');
+                report.append("النوافذ الإضافية الممنوعة: ").append(blockedWindows).append('\n');
+                report.append("الانتقالات التلقائية الممنوعة: ").append(blockedNavigations).append('\n');
+                report.append("عناصر الفيديو في الصفحة: ").append(media.optInt("total")).append('\n');
+                report.append("تشغيل محتمل: ").append(media.optInt("active")).append('\n');
+                report.append("متوقف مؤقتاً: ").append(media.optInt("paused")).append('\n');
+                report.append("تحميل أو انتظار بيانات: ").append(media.optInt("loading")).append('\n');
+                report.append("أخطاء الفيديو: ").append(media.optInt("error")).append('\n');
+                report.append("انتهى: ").append(media.optInt("ended")).append('\n');
+                report.append("إطارات مضمّنة ظاهرة: ").append(info.optInt("frames")).append('\n');
+                report.append("الحالة لقطة لحظية؛ لا تؤكد استمرار التشغيل ولا تفحص محتوى الإطارات الخارجية.");
+                new AlertDialog.Builder(this).setTitle("تشخيص التشغيل").setMessage(report.toString())
+                    .setPositiveButton("إغلاق",null).show();
+            }catch(Exception e){notice("تعذر قراءة حالة الصفحة");}
+        });
+    }
+
     // Read-only diagnostic: explicitly named controls only. Never follow,
     // activate, resolve, or export links. Navigation menus are not candidates.
     private void inspectButtons(){
@@ -227,7 +273,7 @@ public final class BrowserLabActivity extends Activity {
     }
     @Override public void onBackPressed(){backPage();}
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putString("host",currentHost);out.putInt("blocked",blockedWindows);
+        super.onSaveInstanceState(out);out.putString("host",currentHost);out.putInt("blocked",blockedWindows);out.putInt("blockedNav",blockedNavigations);
         if(web!=null)web.saveState(out);
     }
     @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
