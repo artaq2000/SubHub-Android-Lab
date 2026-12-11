@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="SubHub Lab" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar" android:supportsRtl="true">
+        <activity android:name=".NativePlaybackLabActivity" android:exported="false" />
         <activity android:name=".BrowserLabActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".NamesLabActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".DirectionLabActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />

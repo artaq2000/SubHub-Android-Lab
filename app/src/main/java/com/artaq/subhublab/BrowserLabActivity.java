@@ -74,8 +74,9 @@ public final class BrowserLabActivity extends Activity {
         LinearLayout bookmarks=row();root.addView(bookmarks);
         for(Button b:new Button[]{button("حفظ الصفحة",this::savePage),button("المحفوظات",this::savedPages),button("فحص التشغيل",this::inspectPlayback)})
             bookmarks.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));
-        Button sample=button("اختبار فيديو تجريبي",this::openDiagnosticSample);
-        root.addView(sample,new LinearLayout.LayoutParams(-1,dp(36)));
+        LinearLayout samples=row();root.addView(samples);
+        for(Button b:new Button[]{button("فيديو المتصفح",this::openDiagnosticSample),button("اختبار مشغّل التطبيق",()->startActivity(new android.content.Intent(this,NativePlaybackLabActivity.class)))})
+            samples.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));
         status=new TextView(this);status.setTextColor(0xff9bd6d8);status.setTextSize(12);
         status.setGravity(Gravity.END);status.setPadding(dp(6),dp(4),dp(6),dp(4));
         root.addView(status,new LinearLayout.LayoutParams(-1,-2));
@@ -173,7 +174,7 @@ public final class BrowserLabActivity extends Activity {
     private void openDiagnosticSample(){
         if(destroyed||web==null)return;
         // Self-contained synthetic animation, never downloads a video.
-        diagnosticSample=true;currentHost="lab.invalid";
+        diagnosticSample=true;currentHost="lab.invalid";address.setText("https://lab.invalid/watch/sample");notice("عينة محلية للمتصفح");
         web.loadDataWithBaseURL("https://lab.invalid/watch/sample",
             "<!doctype html><html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#101820;color:white;font-family:sans-serif'><h3>Local playback test</h3><canvas id='c' width='320' height='180' style='display:none'></canvas><video id='v' muted playsinline controls style='width:100%;background:black'></video><p><button id='go'>Play test animation</button></p><p id='msg'>Generated locally; no remote media.</p><script>const c=document.getElementById('c'),v=document.getElementById('v'),g=c.getContext('2d');let n=0;function draw(){g.fillStyle='#16324a';g.fillRect(0,0,320,180);g.fillStyle='#40cfad';g.fillRect(n++%280,70,40,40);requestAnimationFrame(draw)}draw();document.getElementById('go').onclick=async()=>{try{if(!v.srcObject)v.srcObject=c.captureStream(15);await v.play();}catch(e){document.getElementById('msg').textContent='Sample unavailable on this WebView';}};</script></body></html>",
             "text/html","UTF-8",null);
