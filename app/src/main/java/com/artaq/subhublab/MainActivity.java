@@ -17,7 +17,7 @@ import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Standalone experiment: no production code, network or permissions. */
+/** Standalone experiments; the isolated browser screen alone uses network access. */
 public final class MainActivity extends Activity {
     private static final String[] MARKS={"\u064e","\u064f","\u0650","\u0652","\u0651","\u064b","\u064c","\u064d"};
     // Isolated presentation forms are display-only, never inserted into text.
@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
         LinearLayout root=vertical();root.setBackgroundColor(BACK);root.setPadding(dp(8),dp(6),dp(8),dp(6));
         setContentView(root);
         LinearLayout tabs=row();
-        TextView title=label("التشكيل 1.32",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
+        TextView title=label("التشكيل 1.33",13);tabs.addView(title,new LinearLayout.LayoutParams(0,dp(36),1));
         TextView edit=label("تحرير سابق",13);edit.setGravity(Gravity.CENTER);edit.setBackground(bg(CHIP,EDGE,7));
         tabs.addView(edit,new LinearLayout.LayoutParams(0,dp(36),1));
         edit.setOnClickListener(v->startActivity(new android.content.Intent(this,TextLabActivity.class)));
@@ -132,6 +132,9 @@ public final class MainActivity extends Activity {
         experiments.addView(windows,new LinearLayout.LayoutParams(0,dp(36),1));
         windows.setOnClickListener(v->startActivity(new android.content.Intent(this,FloatingWindowsLabActivity.class)));
         root.addView(experiments);
+        TextView browser=label("اختبار المتصفح",14);browser.setGravity(Gravity.CENTER);browser.setBackground(bg(CHIP,EDGE,7));
+        root.addView(browser,new LinearLayout.LayoutParams(-1,dp(36)));
+        browser.setOnClickListener(v->startActivity(new android.content.Intent(this,BrowserLabActivity.class)));
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=landscape?row():vertical();body.setGravity(Gravity.TOP);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1f));
