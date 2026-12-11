@@ -12,16 +12,18 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.ui.PlayerView;
 
 /** Isolated native playback test with a bundled, original three-second MP4.
  * No site navigation, stream discovery, credentials or production integration. */
+@androidx.media3.common.util.UnstableApi
 public final class NativePlaybackLabActivity extends Activity {
     private ExoPlayer player;
     private PlayerView screen;
     private TextView status;
     private boolean rendered;
-    private String error="";
+    private String error="", errorDetail="";
     private long resumePosition;
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private Button button(String text,Runnable action){
@@ -45,13 +47,21 @@ public final class NativePlaybackLabActivity extends Activity {
     }
     @Override protected void onStart(){
         super.onStart();
-        rendered=false;error="";
-        player=new ExoPlayer.Builder(this).build();screen.setPlayer(player);
+        rendered=false;error="";errorDetail="";
+        DefaultRenderersFactory renderers=new DefaultRenderersFactory(this).setEnableDecoderFallback(true);
+        player=new ExoPlayer.Builder(this,renderers).build();screen.setPlayer(player);
+        screen.setKeepScreenOn(true);
         player.addListener(new Player.Listener(){
             @Override public void onPlaybackStateChanged(int state){refresh();}
             @Override public void onIsPlayingChanged(boolean playing){refresh();}
             @Override public void onRenderedFirstFrame(){rendered=true;refresh();}
-            @Override public void onPlayerError(PlaybackException e){error=e.getErrorCodeName();refresh();}
+            @Override public void onPlayerError(PlaybackException e){
+                error=e.getErrorCodeName();StringBuilder details=new StringBuilder();
+                Throwable t=e;for(int i=0;t!=null&&i<5;i++,t=t.getCause()){
+                    if(i>0)details.append("\n");details.append(t.getClass().getSimpleName()).append(": ").append(String.valueOf(t.getMessage()));
+                }
+                errorDetail=details.length()>1600?details.substring(0,1600):details.toString();refresh();
+            }
         });
         player.setMediaItem(MediaItem.fromUri("asset:///lab_sample.mp4"));
         player.seekTo(resumePosition);
@@ -61,7 +71,7 @@ public final class NativePlaybackLabActivity extends Activity {
         if(player==null)return;
         if(player.isPlaying()){player.pause();return;}
         if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(0);
-        if(player.getPlayerError()!=null){error="";player.prepare();}
+        if(player.getPlayerError()!=null){error="";errorDetail="";rendered=false;player.prepare();}
         player.play();
     }
     private String phase(){
@@ -84,6 +94,7 @@ public final class NativePlaybackLabActivity extends Activity {
                 "\nأول إطار: "+(rendered?"ظهر":"لم يظهر")+
                 "\nالمدة: "+(duration>=0?duration+" ms":"غير معروفة")+
                 "\nالموضع: "+position+" ms"+
+                "\nفك الترميز البديل: مفعّل"+(errorDetail.isEmpty()?"":"\nتفاصيل الخطأ: "+errorDetail)+
                 "\nلا يجري الاتصال بأي موقع خارجي في هذا الاختبار.")
             .setPositiveButton("إغلاق",null).show();
     }
